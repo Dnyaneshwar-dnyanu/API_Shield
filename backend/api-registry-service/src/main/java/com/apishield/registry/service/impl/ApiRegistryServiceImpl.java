@@ -205,6 +205,11 @@ public class ApiRegistryServiceImpl implements ApiRegistryService {
     }
 
     private ApiResponse mapToApiResponse(Api api) {
+        List<EndpointResponse> endpoints = endpointRepository.findByApiId(api.getId())
+                .stream().map(this::mapToEndpointResponse).toList();
+        List<PlanResponse> plans = planRepository.findByApiId(api.getId())
+                .stream().map(this::mapToPlanResponse).toList();
+
         return ApiResponse.builder()
                 .id(api.getId())
                 .ownerId(api.getOwnerId())
@@ -218,6 +223,8 @@ public class ApiRegistryServiceImpl implements ApiRegistryService {
                 .isPublic(api.isPublic())
                 .createdAt(api.getCreatedAt())
                 .updatedAt(api.getUpdatedAt())
+                .endpoints(endpoints)
+                .plans(plans)
                 .build();
     }
 
@@ -282,6 +289,7 @@ public class ApiRegistryServiceImpl implements ApiRegistryService {
 
         return InternalApiResolutionResponse.builder()
                 .apiId(api.getId())
+                .name(api.getName())
                 .slug(api.getSlug())
                 .targetBackendUrl(api.getTargetBackendUrl())
                 .status(api.getStatus())

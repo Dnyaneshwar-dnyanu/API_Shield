@@ -146,11 +146,11 @@ export const OwnerDashboard = () => {
                     <td className="py-3">
                       <StatusBadge status={api.status} />
                     </td>
-                    <td className="py-3 text-slate-400">{api.endpoints?.length || 1}</td>
-                    <td className="py-3 text-slate-400">{api.plans?.length || 1}</td>
+                    <td className="py-3 text-slate-400">{api.endpoints?.length ?? 0}</td>
+                    <td className="py-3 text-slate-400">{api.plans?.length ?? 0}</td>
                     <td className="py-3 text-right font-sans">
                       <Link
-                        to="/owner/analytics"
+                        to={`/owner/analytics?apiId=${encodeURIComponent(api.id)}`}
                         className="text-xs text-indigo-400 hover:text-white mr-3"
                       >
                         Analytics

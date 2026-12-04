@@ -29,4 +29,9 @@ public class PlanResponse {
     private boolean isActive;
     private Instant createdAt;
     private Instant updatedAt;
+
+    @JsonProperty("monthlyPrice")
+    public double getMonthlyPrice() {
+        return priceCents / 100.0;
+    }
 }

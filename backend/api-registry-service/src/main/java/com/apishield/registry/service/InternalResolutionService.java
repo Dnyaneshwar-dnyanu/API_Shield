@@ -9,5 +9,7 @@ public interface InternalResolutionService {
 
     InternalApiResolutionResponse resolveApiBySlug(String slug);
 
+    InternalApiResolutionResponse getApiById(UUID apiId);
+
     PlanResponse getPlanById(UUID planId);
 }

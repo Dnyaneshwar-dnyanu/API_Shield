@@ -22,7 +22,11 @@ public class PaymentEventConsumer {
     public void handlePaymentEvents(String message) {
         try {
             log.info("Received payment event message: {}", message);
-            EventEnvelope<?> envelope = objectMapper.readValue(message, EventEnvelope.class);
+            String rawJson = message;
+            if (rawJson != null && rawJson.startsWith("\"") && rawJson.endsWith("\"")) {
+                rawJson = objectMapper.readValue(rawJson, String.class);
+            }
+            EventEnvelope<?> envelope = objectMapper.readValue(rawJson, EventEnvelope.class);
             String eventType = envelope.getEventType();
 
             if ("payment.completed".equalsIgnoreCase(eventType)) {

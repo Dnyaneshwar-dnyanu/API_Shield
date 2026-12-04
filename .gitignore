@@ -112,3 +112,6 @@ data/
 
 # Third-party collections
 postman/collections/SpringBoot-Vehicle Request Managment/
+
+# Kubernetes local secrets (never commit real credentials)
+infrastructure/kubernetes/secrets/secrets.yaml

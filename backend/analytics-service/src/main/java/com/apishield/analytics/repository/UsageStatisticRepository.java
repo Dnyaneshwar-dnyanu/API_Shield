@@ -37,6 +37,18 @@ public interface UsageStatisticRepository extends JpaRepository<UsageStatistic, 
     @Query("SELECT COALESCE(AVG(u.avgLatencyMs), 0.0) FROM UsageStatistic u WHERE u.apiId = :apiId AND u.periodDate >= :startDate")
     double avgLatencyForApiSince(@Param("apiId") String apiId, @Param("startDate") LocalDate startDate);
 
+    @Query("SELECT COALESCE(SUM(u.totalRequests), 0) FROM UsageStatistic u WHERE u.apiId IN :apiIds AND u.periodDate >= :startDate")
+    long sumTotalRequestsForApiIdsSince(@Param("apiIds") List<String> apiIds, @Param("startDate") LocalDate startDate);
+
+    @Query("SELECT COALESCE(SUM(u.successfulRequests), 0) FROM UsageStatistic u WHERE u.apiId IN :apiIds AND u.periodDate >= :startDate")
+    long sumSuccessfulRequestsForApiIdsSince(@Param("apiIds") List<String> apiIds, @Param("startDate") LocalDate startDate);
+
+    @Query("SELECT COALESCE(SUM(u.clientErrors + u.serverErrors), 0) FROM UsageStatistic u WHERE u.apiId IN :apiIds AND u.periodDate >= :startDate")
+    long sumErrorsForApiIdsSince(@Param("apiIds") List<String> apiIds, @Param("startDate") LocalDate startDate);
+
+    @Query("SELECT COALESCE(AVG(u.avgLatencyMs), 0.0) FROM UsageStatistic u WHERE u.apiId IN :apiIds AND u.periodDate >= :startDate")
+    double avgLatencyForApiIdsSince(@Param("apiIds") List<String> apiIds, @Param("startDate") LocalDate startDate);
+
     @Query("SELECT COALESCE(SUM(u.totalRequests), 0) FROM UsageStatistic u WHERE u.periodDate >= :startDate")
     long sumTotalRequestsPlatformSince(@Param("startDate") LocalDate startDate);
 

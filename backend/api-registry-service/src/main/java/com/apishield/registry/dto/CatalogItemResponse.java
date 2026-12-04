@@ -19,4 +19,7 @@ public class CatalogItemResponse {
     private String versionLabel;
     private int endpointCount;
     private int planCount;
+    private boolean hasFreePlan;
+    private Integer minPriceCents;
+    private Double minMonthlyPrice;
 }

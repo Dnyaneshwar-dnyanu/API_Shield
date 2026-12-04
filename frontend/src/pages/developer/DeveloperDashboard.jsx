@@ -15,6 +15,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { formatDateTime, getStatusCodeBadgeClass } from '../../utils/formatters';
 
 export const DeveloperDashboard = () => {
   const [subscriptions, setSubscriptions] = useState([]);
@@ -163,8 +164,8 @@ export const DeveloperDashboard = () => {
                   className="p-3.5 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between"
                 >
                   <div>
-                    <h4 className="text-sm font-semibold text-white">{sub.apiName || sub.apiId}</h4>
-                    <p className="text-xs text-slate-400 font-mono mt-0.5">Plan: {sub.planName || sub.planId}</p>
+                    <h4 className="text-sm font-semibold text-white">{sub.apiName || sub.apiSlug || 'API Subscription'}</h4>
+                    <p className="text-xs text-slate-400 font-mono mt-0.5">Plan: {sub.planName || sub.planType || 'Standard Tier'}</p>
                   </div>
                   <div className="text-right">
                     <StatusBadge status={sub.status} />
@@ -239,6 +240,7 @@ export const DeveloperDashboard = () => {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 font-mono">
+                  <th className="pb-2.5 font-normal">API</th>
                   <th className="pb-2.5 font-normal">Method</th>
                   <th className="pb-2.5 font-normal">Endpoint Path</th>
                   <th className="pb-2.5 font-normal">Status</th>
@@ -247,27 +249,26 @@ export const DeveloperDashboard = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 font-mono">
-                {recentLogs.map((log) => (
-                  <tr key={log.requestId} className="hover:bg-slate-850/50">
-                    <td className="py-2.5 font-bold text-white">{log.httpMethod}</td>
-                    <td className="py-2.5 text-slate-300">{log.endpointPath}</td>
-                    <td className="py-2.5">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        log.statusCode >= 200 && log.statusCode < 300
-                          ? 'bg-emerald-500/10 text-emerald-400'
-                          : log.statusCode === 429
-                          ? 'bg-amber-500/10 text-amber-400'
-                          : 'bg-rose-500/10 text-rose-400'
-                      }`}>
-                        {log.statusCode}
-                      </span>
-                    </td>
-                    <td className="py-2.5 text-slate-400">{log.latencyMs}ms</td>
-                    <td className="py-2.5 text-slate-500">
-                      {new Date(log.timestamp).toLocaleTimeString()}
-                    </td>
-                  </tr>
-                ))}
+                {recentLogs.map((log) => {
+                  const matchedSub = subscriptions.find((s) => s.apiId === log.apiId);
+                  const apiLabel = matchedSub?.apiName || matchedSub?.apiSlug || log.apiSlug || 'Gateway API';
+                  return (
+                    <tr key={log.requestId} className="hover:bg-slate-850/50">
+                      <td className="py-2.5 pr-3 font-sans font-semibold text-white">{apiLabel}</td>
+                      <td className="py-2.5 font-bold text-white">{log.httpMethod}</td>
+                      <td className="py-2.5 text-slate-300">{log.endpointPath}</td>
+                      <td className="py-2.5">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${getStatusCodeBadgeClass(log.statusCode)}`}>
+                          {log.statusCode}
+                        </span>
+                      </td>
+                      <td className="py-2.5 text-slate-400">{log.latencyMs}ms</td>
+                      <td className="py-2.5 text-slate-500">
+                        {formatDateTime(log.timestamp)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

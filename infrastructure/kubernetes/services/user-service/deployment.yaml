@@ -1,0 +1,129 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  namespace: apishield
+  labels:
+    app: user-service
+    app.kubernetes.io/part-of: apishield-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: user-service
+  template:
+    metadata:
+      labels:
+        app: user-service
+        app.kubernetes.io/part-of: apishield-platform
+    spec:
+      containers:
+        - name: user-service
+          image: docker-user-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8081
+              name: http
+          env:
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: DB_PORT
+            - name: DB_NAME
+              value: "apishield_user"
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: apishield-secrets
+                  key: DB_USERNAME
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: apishield-secrets
+                  key: DB_PASSWORD
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:mysql://mysql.apishield.svc.cluster.local:3306/apishield_user?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: apishield-secrets
+                  key: DB_USERNAME
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: apishield-secrets
+                  key: DB_PASSWORD
+            - name: EUREKA_SERVER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: EUREKA_SERVER_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: apishield-secrets
+                  key: JWT_SECRET
+            - name: JWT_ISSUER
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: JWT_ISSUER
+            - name: JWT_EXPIRATION_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: JWT_EXPIRATION_SECONDS
+            - name: JWT_REFRESH_EXPIRATION_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: JWT_REFRESH_EXPIRATION_SECONDS
+            - name: JWT_REFRESH_COOKIE_SECURE
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: JWT_REFRESH_COOKIE_SECURE
+            - name: JAVA_TOOL_OPTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: JAVA_TOOL_OPTIONS
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 160Mi
+            limits:
+              cpu: 400m
+              memory: 320Mi

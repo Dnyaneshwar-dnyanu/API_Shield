@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-key-service
+  namespace: apishield
+  labels:
+    app: api-key-service
+    app.kubernetes.io/part-of: apishield-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-key-service
+  template:
+    metadata:
+      labels:
+        app: api-key-service
+        app.kubernetes.io/part-of: apishield-platform
+    spec:
+      containers:
+        - name: api-key-service
+          image: docker-api-key-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8084
+              name: http
+          env:
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:mysql://mysql.apishield.svc.cluster.local:3306/apishield_apikey?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: apishield-secrets
+                  key: DB_USERNAME
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: apishield-secrets
+                  key: DB_PASSWORD
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: REDIS_PORT
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: KAFKA_BOOTSTRAP_SERVERS
+            - name: EUREKA_SERVER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: EUREKA_SERVER_URL
+            - name: SUBSCRIPTION_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: SUBSCRIPTION_SERVICE_URL
+            - name: JAVA_TOOL_OPTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: JAVA_TOOL_OPTIONS
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8084
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8084
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8084
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 160Mi
+            limits:
+              cpu: 400m
+              memory: 320Mi

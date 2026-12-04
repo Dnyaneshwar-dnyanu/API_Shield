@@ -1,0 +1,112 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  namespace: apishield
+  labels:
+    app: api-gateway
+    app.kubernetes.io/part-of: apishield-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-gateway
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+        app.kubernetes.io/part-of: apishield-platform
+    spec:
+      containers:
+        - name: api-gateway
+          image: docker-api-gateway:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: PORT
+              value: "8080"
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: EUREKA_SERVER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: EUREKA_SERVER_URL
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: REDIS_PORT
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: KAFKA_BOOTSTRAP_SERVERS
+            - name: REGISTRY_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: REGISTRY_SERVICE_URL
+            - name: API_KEY_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: API_KEY_SERVICE_URL
+            - name: ANALYTICS_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: ANALYTICS_SERVICE_URL
+            - name: GATEWAY_INTERNAL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: apishield-secrets
+                  key: GATEWAY_INTERNAL_SECRET
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: apishield-secrets
+                  key: JWT_SECRET
+            - name: JAVA_TOOL_OPTIONS
+              valueFrom:
+                configMapKeyRef:
+                  name: apishield-app-config
+                  key: JAVA_TOOL_OPTIONS
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 160Mi
+            limits:
+              cpu: 400m
+              memory: 320Mi

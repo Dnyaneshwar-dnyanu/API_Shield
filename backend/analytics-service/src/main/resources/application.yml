@@ -53,10 +53,16 @@ eureka:
     fetch-registry: true
   instance:
     prefer-ip-address: true
+    ip-address: ${HOST_IP:127.0.0.1}
+    instance-id: ${spring.application.name}:${server.port}
 
 apishield:
   security:
     internal-token: ${GATEWAY_INTERNAL_SECRET:apishield-internal-secret-token-key-32bytes-min!}
+
+services:
+  registry-service:
+    url: ${REGISTRY_SERVICE_URL:http://127.0.0.1:8082}
 
 management:
   endpoints:

@@ -3,7 +3,8 @@
 # ==============================================================================
 param (
     [switch]$BuildFirst = $false,
-    [switch]$SkipFrontend = $false
+    [switch]$SkipFrontend = $false,
+    [switch]$Wait = $false
 )
 
 $ErrorActionPreference = "Continue"
@@ -21,6 +22,23 @@ Write-Host ""
 $LogDir = Join-Path $ScriptDir "logs"
 if (-not (Test-Path $LogDir)) {
     New-Item -ItemType Directory -Path $LogDir | Out-Null
+}
+
+# Load .env variables into process environment for all child microservices
+$envFile = Join-Path $ScriptDir ".env"
+if (Test-Path $envFile) {
+    Get-Content $envFile | ForEach-Object {
+        $line = $_.Trim()
+        if ($line -and -not $line.StartsWith("#") -and $line.Contains("=")) {
+            $parts = $line.Split("=", 2)
+            $varName = $parts[0].Trim()
+            $varVal = $parts[1].Trim()
+            # Do not let generic DB_NAME overwrite individual service databases
+            if ($varName -ne "DB_NAME") {
+                [Environment]::SetEnvironmentVariable($varName, $varVal, "Process")
+            }
+        }
+    }
 }
 
 function Test-PortOpen {
@@ -46,35 +64,35 @@ function Test-PortOpen {
 # ------------------------------------------------------------------------------
 Write-Host "[1/5] Checking environment prerequisites..." -ForegroundColor Yellow
 
-# Check Java (auto-discover if missing from session PATH)
-$javaCmd = Get-Command java -ErrorAction SilentlyContinue
-if (-not $javaCmd) {
-    if ($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
-        $env:PATH = "$env:JAVA_HOME\bin;" + $env:PATH
-        $javaCmd = Get-Command java -ErrorAction SilentlyContinue
-    }
-}
-if (-not $javaCmd) {
-    $candidates = @(
-        "C:\Program Files\Eclipse Adoptium\jdk-21*\bin\java.exe",
-        "C:\Program Files\Eclipse Adoptium\jdk-*\bin\java.exe",
-        "C:\Program Files\Java\jdk-21*\bin\java.exe",
-        "C:\Program Files\Java\jdk-*\bin\java.exe",
-        "C:\Program Files\Microsoft\jdk-21*\bin\java.exe"
-    )
-    foreach ($pattern in $candidates) {
+# Check Java (prefer JDK 21 for Spring Boot compatibility)
+$javaExe = $null
+$candidates = @(
+    "C:\Program Files\Eclipse Adoptium\jdk-21*\bin\java.exe",
+    "C:\Program Files\Java\jdk-21*\bin\java.exe",
+    "C:\Program Files\Microsoft\jdk-21*\bin\java.exe",
+    "$env:JAVA_HOME\bin\java.exe",
+    "C:\Program Files\Eclipse Adoptium\jdk-*\bin\java.exe",
+    "C:\Program Files\Java\jdk-*\bin\java.exe"
+)
+foreach ($pattern in $candidates) {
+    if ($pattern) {
         $found = Resolve-Path $pattern -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($found) {
-            $binDir = Split-Path -Parent $found.Path
+        if ($found -and (Test-Path $found.Path)) {
+            $javaExe = $found.Path
+            $binDir = Split-Path -Parent $javaExe
+            $env:JAVA_HOME = Split-Path -Parent $binDir
             $env:PATH = "$binDir;" + $env:PATH
-            $javaCmd = Get-Command java -ErrorAction SilentlyContinue
             break
         }
     }
 }
+if (-not $javaExe) {
+    $javaCmd = Get-Command java -ErrorAction SilentlyContinue
+    if ($javaCmd) { $javaExe = $javaCmd.Source }
+}
 
-if ($javaCmd) {
-    Write-Host "  [OK] Java detected at: $($javaCmd.Source)" -ForegroundColor Green
+if ($javaExe) {
+    Write-Host "  [OK] Java detected at: $javaExe" -ForegroundColor Green
 } else {
     Write-Host "  [ERROR] Java is not installed or not in PATH. Java 21+ required." -ForegroundColor Red
     exit 1
@@ -117,7 +135,12 @@ if ($hasDocker) {
     Write-Host "`n[2/5] Ensuring infrastructure containers are running (MySQL, Redis, Kafka)..." -ForegroundColor Yellow
     $composeFile = Join-Path $ScriptDir "infrastructure\docker\docker-compose.yml"
     try {
-        & docker compose -f $composeFile up -d mysql redis kafka 2>&1 | Out-Null
+        $envFile = Join-Path $ScriptDir ".env"
+        if (Test-Path $envFile) {
+            & docker compose --env-file $envFile -f $composeFile up -d mysql redis kafka 2>&1 | Out-Null
+        } else {
+            & docker compose -f $composeFile up -d mysql redis kafka 2>&1 | Out-Null
+        }
     } catch {}
 } else {
     Write-Host "`n[2/5] Checking database and cache availability..." -ForegroundColor Yellow
@@ -214,7 +237,7 @@ function Start-ServiceProcess {
     $errFile = Join-Path $LogDir "$Name-error.log"
     Write-Host "  -> Launching $Name (Port $Port)..." -NoNewline
 
-    $proc = Start-Process -FilePath "java" `
+    $proc = Start-Process -FilePath $javaExe `
         -ArgumentList "-jar", "`"$JarPath`"" `
         -RedirectStandardOutput $logFile `
         -RedirectStandardError $errFile `
@@ -326,3 +349,10 @@ Write-Host ""
 Write-Host "  To stop the application at any time, run: .\stop.ps1" -ForegroundColor DarkGray
 Write-Host "========================================================================" -ForegroundColor Green
 Write-Host ""
+
+if ($Wait) {
+    Write-Host "Platform processes are active. Press Ctrl+C or run .\stop.ps1 to shut down." -ForegroundColor DarkGray
+    while ($true) {
+        Start-Sleep -Seconds 60
+    }
+}

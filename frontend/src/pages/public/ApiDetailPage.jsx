@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { catalogApi } from '../../api/catalogApi';
 import { subscriptionApi } from '../../api/subscriptionApi';
+import { paymentApi } from '../../api/paymentApi';
 import { useAuth } from '../../context/AuthContext';
 import { 
   Shield, 
@@ -22,7 +23,7 @@ import { notify } from '../../utils/toast';
 export const ApiDetailPage = () => {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { isAuthenticated, isDeveloper } = useAuth();
+  const { isAuthenticated, isDeveloper, user } = useAuth();
 
   const [api, setApi] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -34,6 +35,17 @@ export const ApiDetailPage = () => {
   const [subscribing, setSubscribing] = useState(false);
   const [subSuccess, setSubSuccess] = useState(null);
   const [subError, setSubError] = useState(null);
+
+  const formatPrice = (plan) => {
+    if (!plan) return '0.00';
+    if (plan.priceCents != null) {
+      return (plan.priceCents / 100).toFixed(2);
+    }
+    if (plan.monthlyPrice != null) {
+      return Number(plan.monthlyPrice).toFixed(2);
+    }
+    return '0.00';
+  };
 
   useEffect(() => {
     catalogApi.getCatalogDetail(slug)
@@ -56,18 +68,130 @@ export const ApiDetailPage = () => {
 
     setSubscribing(true);
     setSubError(null);
+
+    const isPaid = (selectedPlan.priceCents != null && selectedPlan.priceCents > 0) ||
+                   (selectedPlan.monthlyPrice != null && Number(selectedPlan.monthlyPrice) > 0) ||
+                   (selectedPlan.planType === 'PAID');
+
     try {
+      // 1. Create subscription record (Free = ACTIVE, Paid = PENDING)
       const result = await subscriptionApi.subscribe({
         apiId: api.id,
         planId: selectedPlan.id,
       });
-      setSubSuccess(result);
-      notify.success('Subscribed successfully! You can now generate an API key.');
+
+      if (!isPaid || result.status === 'ACTIVE') {
+        setSubSuccess(result);
+        notify.success('Subscribed successfully! You can now generate an API key.');
+        setSubscribing(false);
+        return;
+      }
+
+      // 2. Paid Plan: Create order in payment-service
+      notify.info('Creating payment order with Razorpay...');
+      const order = await paymentApi.createOrder({
+        subscriptionId: result.id,
+      });
+
+      // 3. Launch Razorpay Checkout
+      const openRazorpay = () => {
+        const options = {
+          key: order.keyId,
+          amount: order.amountCents,
+          currency: order.currency || 'INR',
+          name: 'APIShield Platform',
+          description: `Subscription: ${api.name} (${selectedPlan.name})`,
+          order_id: order.orderId,
+          handler: async (response) => {
+            try {
+              setSubscribing(true);
+              notify.info('Verifying payment signature...');
+              await paymentApi.verifyPayment({
+                orderId: response.razorpay_order_id,
+                paymentId: response.razorpay_payment_id,
+                signature: response.razorpay_signature,
+              });
+              setSubSuccess({ ...result, status: 'ACTIVE' });
+              notify.success('Payment verified! Subscription is now active.');
+            } catch (err) {
+              const msg = err.response?.data?.detail || 'Payment verification failed.';
+              setSubError(msg);
+              notify.error(err, 'Payment verification failed');
+            } finally {
+              setSubscribing(false);
+            }
+          },
+          prefill: {
+            name: user?.name || '',
+            email: user?.email || '',
+            contact: user?.phone || user?.contact || '',
+          },
+          config: {
+            display: {
+              blocks: {
+                upi: {
+                  name: 'Pay using UPI / QR',
+                  instruments: [
+                    {
+                      method: 'upi',
+                      flows: ['qr', 'intent'],
+                    },
+                  ],
+                },
+                other: {
+                  name: 'Cards, Netbanking & Wallets',
+                  instruments: [
+                    { method: 'card' },
+                    { method: 'netbanking' },
+                    { method: 'wallet' },
+                    { method: 'paylater' },
+                  ],
+                },
+              },
+              sequence: ['block.upi', 'block.other'],
+              hide: [
+                {
+                  method: 'upi',
+                  flows: ['collect'],
+                },
+              ],
+              preferences: {
+                show_default_blocks: true,
+              },
+            },
+          },
+          theme: {
+            color: '#6366f1',
+          },
+          modal: {
+            ondismiss: () => {
+              setSubscribing(false);
+              setSubError('Payment was not completed. Your subscription remains PENDING until verified. You can retry anytime in My Subscriptions.');
+              notify.warning('Checkout cancelled. Subscription created as PENDING.');
+            },
+          },
+        };
+
+        if (window.Razorpay) {
+          const rzp = new window.Razorpay(options);
+          rzp.on('payment.failed', function (resp) {
+            setSubscribing(false);
+            setSubError(`Payment failed: ${resp.error.description}`);
+            notify.error(resp.error.description || 'Payment failed');
+          });
+          rzp.open();
+        } else {
+          setSubscribing(false);
+          setSubError('Razorpay Checkout SDK not loaded. Please refresh the page.');
+          notify.error('Razorpay Checkout SDK not loaded.');
+        }
+      };
+
+      openRazorpay();
     } catch (err) {
-      const msg = err.response?.data?.detail || 'Failed to initiate subscription';
+      const msg = err.response?.data?.detail || err.message || 'Failed to initiate subscription';
       setSubError(msg);
       notify.error(err, 'Failed to initiate subscription');
-    } finally {
       setSubscribing(false);
     }
   };
@@ -97,7 +221,7 @@ export const ApiDetailPage = () => {
 
   const samplePath = (api.endpoints && api.endpoints.length > 0) ? api.endpoints[0].pathPattern : '/posts';
   const cleanSamplePath = samplePath.startsWith('/') ? samplePath : `/${samplePath}`;
-  const sampleCurl = `curl.exe -X GET "http://localhost:8080/gateway/${api.slug}${cleanSamplePath}" \\
+  const sampleCurl = `curl -X GET "http://localhost:8080/gateway/${api.slug}${cleanSamplePath}" \\
   -H "X-API-Key: ash_live_your_api_key_here" \\
   -H "Accept: application/json"`;
 
@@ -262,7 +386,7 @@ export const ApiDetailPage = () => {
 
                   <div className="mb-6">
                     <span className="text-3xl font-extrabold text-white">
-                      ${plan.monthlyPrice || '0.00'}
+                      ₹{formatPrice(plan)}
                     </span>
                     <span className="text-xs text-slate-400 ml-1">/ month</span>
                   </div>
@@ -378,7 +502,7 @@ export const ApiDetailPage = () => {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Price:</span>
-                  <span className="font-bold text-emerald-400">${selectedPlan.monthlyPrice || '0.00'}/month</span>
+                  <span className="font-bold text-emerald-400">₹{formatPrice(selectedPlan)}/month</span>
                 </div>
               </div>
 

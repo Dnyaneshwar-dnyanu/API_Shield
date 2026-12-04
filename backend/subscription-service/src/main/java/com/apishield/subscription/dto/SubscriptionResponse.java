@@ -16,7 +16,16 @@ public class SubscriptionResponse {
     private UUID id;
     private String developerId;
     private String apiId;
+    private String apiName;
+    private String apiSlug;
     private String planId;
+    private String planName;
+    private String planType;
+    private Integer priceCents;
+    private Double monthlyPrice;
+    private String billingCycle;
+    private Integer rateLimitRps;
+    private Integer quotaMonthly;
     private SubscriptionStatus status;
     private Instant currentPeriodStart;
     private Instant currentPeriodEnd;

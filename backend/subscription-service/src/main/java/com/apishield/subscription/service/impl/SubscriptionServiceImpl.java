@@ -4,6 +4,7 @@ import com.apishield.subscription.client.RegistryServiceClient;
 import com.apishield.subscription.dto.CreateSubscriptionRequest;
 import com.apishield.subscription.dto.SubscriptionResponse;
 import com.apishield.subscription.dto.SubscriptionValidationResponse;
+import com.apishield.subscription.dto.client.ApiSummaryResponse;
 import com.apishield.subscription.dto.client.PlanResponse;
 import com.apishield.subscription.entity.Subscription;
 import com.apishield.subscription.exception.ConflictException;
@@ -22,7 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -91,14 +94,21 @@ public class SubscriptionServiceImpl implements SubscriptionService {
             eventPublisher.publishSubscriptionActivated(saved, plan.getRateLimitRps(), plan.getQuotaMonthly());
         }
 
-        return mapToResponse(saved);
+        return mapToResponse(saved, plan, null);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<SubscriptionResponse> getMySubscriptions(String developerId, Pageable pageable) {
+        Map<String, PlanResponse> planCache = new HashMap<>();
+        Map<String, ApiSummaryResponse> apiCache = new HashMap<>();
+
         return subscriptionRepository.findByDeveloperId(developerId, pageable)
-                .map(this::mapToResponse);
+                .map(sub -> {
+                    PlanResponse plan = planCache.computeIfAbsent(sub.getPlanId(), this::safeGetPlan);
+                    ApiSummaryResponse api = apiCache.computeIfAbsent(sub.getApiId(), this::safeGetApi);
+                    return mapToResponse(sub, plan, api);
+                });
     }
 
     @Override
@@ -267,12 +277,46 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         return sub;
     }
 
+    private PlanResponse safeGetPlan(String planId) {
+        if (planId == null || planId.isBlank()) return null;
+        try {
+            return registryClient.getPlanById(UUID.fromString(planId.trim()));
+        } catch (Exception e) {
+            log.debug("Could not enrich plan {} for subscription response: {}", planId, e.getMessage());
+            return null;
+        }
+    }
+
+    private ApiSummaryResponse safeGetApi(String apiId) {
+        if (apiId == null || apiId.isBlank()) return null;
+        try {
+            return registryClient.getApiById(UUID.fromString(apiId.trim()));
+        } catch (Exception e) {
+            log.debug("Could not enrich API {} for subscription response: {}", apiId, e.getMessage());
+            return null;
+        }
+    }
+
     private SubscriptionResponse mapToResponse(Subscription s) {
+        return mapToResponse(s, safeGetPlan(s.getPlanId()), safeGetApi(s.getApiId()));
+    }
+
+    private SubscriptionResponse mapToResponse(Subscription s, PlanResponse plan, ApiSummaryResponse api) {
+        Integer priceCents = plan != null ? plan.getPriceCents() : null;
         return SubscriptionResponse.builder()
                 .id(s.getId())
                 .developerId(s.getDeveloperId())
                 .apiId(s.getApiId())
+                .apiName(api != null ? api.getName() : null)
+                .apiSlug(api != null ? api.getSlug() : null)
                 .planId(s.getPlanId())
+                .planName(plan != null ? plan.getName() : null)
+                .planType(plan != null ? plan.getPlanType() : null)
+                .priceCents(priceCents)
+                .monthlyPrice(priceCents != null ? priceCents / 100.0 : null)
+                .billingCycle(plan != null ? plan.getBillingCycle() : null)
+                .rateLimitRps(plan != null ? plan.getRateLimitRps() : null)
+                .quotaMonthly(plan != null ? plan.getQuotaMonthly() : null)
                 .status(s.getStatus())
                 .currentPeriodStart(s.getCurrentPeriodStart())
                 .currentPeriodEnd(s.getCurrentPeriodEnd())

@@ -1,0 +1,79 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-config
+  namespace: apishield
+  labels:
+    app.kubernetes.io/component: kafka
+    app.kubernetes.io/part-of: apishield-platform
+data:
+  KAFKA_NODE_ID: "1"
+  KAFKA_PROCESS_ROLES: "broker,controller"
+  KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093"
+  KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka.apishield.svc.cluster.local:9092"
+  KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
+  KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+  KAFKA_CONTROLLER_QUORUM_VOTERS: "1@localhost:9093"
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+  KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+  CLUSTER_ID: "4L622nShTUiBenDuDwKdOw"
+  KAFKA_HEAP_OPTS: "-Xms256m -Xmx384m"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-init-config
+  namespace: apishield
+  labels:
+    app.kubernetes.io/component: kafka
+    app.kubernetes.io/part-of: apishield-platform
+data:
+  init-topics.sh: |
+    #!/usr/bin/env bash
+    set -e
+    export PATH="/opt/kafka/bin:$PATH"
+
+    BOOTSTRAP_SERVER="${KAFKA_BOOTSTRAP_SERVER:-kafka.apishield.svc.cluster.local:9092}"
+    REPLICATION_FACTOR="${KAFKA_REPLICATION_FACTOR:-1}"
+
+    echo "Waiting for Kafka broker to be ready at ${BOOTSTRAP_SERVER}..."
+    until kafka-topics.sh --bootstrap-server "${BOOTSTRAP_SERVER}" --list > /dev/null 2>&1; do
+      echo "Kafka is not ready yet - sleeping 3 seconds..."
+      sleep 3
+    done
+
+    echo "Kafka is ready. Creating APIShield topics..."
+
+    create_topic() {
+      local TOPIC_NAME=$1
+      local PARTITIONS=$2
+
+      if kafka-topics.sh --bootstrap-server "${BOOTSTRAP_SERVER}" --list | grep -q "^${TOPIC_NAME}$"; then
+        echo "Topic '${TOPIC_NAME}' already exists."
+      else
+        echo "Creating topic '${TOPIC_NAME}' with ${PARTITIONS} partition(s)..."
+        kafka-topics.sh --bootstrap-server "${BOOTSTRAP_SERVER}" \
+          --create \
+          --topic "${TOPIC_NAME}" \
+          --partitions "${PARTITIONS}" \
+          --replication-factor "${REPLICATION_FACTOR}" \
+          --config retention.ms=604800000
+      fi
+    }
+
+    # Control Plane domain event topics (3 partitions each)
+    create_topic "apishield.user.events" 3
+    create_topic "apishield.registry.events" 3
+    create_topic "apishield.subscription.events" 3
+    create_topic "apishield.payment.events" 3
+    create_topic "apishield.apikey.events" 3
+    create_topic "apishield.notification.events" 3
+
+    # Data Plane telemetry stream (6 partitions for high throughput)
+    create_topic "apishield.gateway.analytics" 6
+
+    echo "All APIShield Kafka topics successfully verified and initialized."
+    kafka-topics.sh --bootstrap-server "${BOOTSTRAP_SERVER}" --list

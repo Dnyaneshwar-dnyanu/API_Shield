@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.Map;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -13,4 +15,5 @@ public class DeveloperQuotaResponse {
     private String developerId;
     private long currentMonthUsage;
     private String period;
+    private Map<String, Long> usageByApi;
 }

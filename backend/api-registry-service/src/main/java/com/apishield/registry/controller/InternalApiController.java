@@ -25,6 +25,12 @@ public class InternalApiController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/apis/{apiId}")
+    public ResponseEntity<InternalApiResolutionResponse> getApiById(@PathVariable UUID apiId) {
+        InternalApiResolutionResponse response = internalService.getApiById(apiId);
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping("/plans/{planId}")
     public ResponseEntity<PlanResponse> getPlanById(@PathVariable UUID planId) {
         PlanResponse response = internalService.getPlanById(planId);

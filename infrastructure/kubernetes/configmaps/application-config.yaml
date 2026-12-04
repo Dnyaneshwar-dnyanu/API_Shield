@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apishield-app-config
+  namespace: apishield
+  labels:
+    app.kubernetes.io/part-of: apishield-platform
+data:
+  # Database Host & Port (logical schema is specified per-service in each Deployment)
+  DB_HOST: "mysql.apishield.svc.cluster.local"
+  DB_PORT: "3306"
+
+  # Redis Cache & Rate Limiter
+  REDIS_HOST: "redis.apishield.svc.cluster.local"
+  REDIS_PORT: "6379"
+
+  # Apache Kafka Event Bus
+  KAFKA_BOOTSTRAP_SERVERS: "kafka.apishield.svc.cluster.local:9092"
+
+  # Eureka Service Discovery
+  EUREKA_INSTANCE_HOSTNAME: "discovery-server"
+  EUREKA_SERVER_URL: "http://discovery-server.apishield.svc.cluster.local:8761/eureka/"
+
+  # Internal Service Endpoints (Kubernetes DNS)
+  REGISTRY_SERVICE_URL: "http://api-registry-service.apishield.svc.cluster.local:8082"
+  SUBSCRIPTION_SERVICE_URL: "http://subscription-service.apishield.svc.cluster.local:8083"
+  API_KEY_SERVICE_URL: "http://api-key-service.apishield.svc.cluster.local:8084"
+  ANALYTICS_SERVICE_URL: "lb://analytics-service"
+
+  # JWT Non-Sensitive Claims & Token Settings
+  JWT_ISSUER: "apishield-user-service"
+  JWT_EXPIRATION_SECONDS: "3600"
+  JWT_REFRESH_EXPIRATION_SECONDS: "604800"
+  JWT_REFRESH_COOKIE_SECURE: "false"
+
+  # Integration Flags
+  NOTIFICATION_MOCK_DELIVERY: "true"
+  RAZORPAY_MOCK: "false"
+
+  # Memory-tuned JVM options for Minikube compatibility
+  JAVA_TOOL_OPTIONS: "-Xms64m -Xmx160m -XX:+UseSerialGC"

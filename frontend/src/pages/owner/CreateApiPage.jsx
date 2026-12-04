@@ -1,31 +1,39 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ownerApi } from '../../api/ownerApi';
-import { 
-  Layers, 
-  ArrowRight, 
-  Globe, 
-  AlertCircle, 
-  Check, 
-  ShieldAlert
+import {
+  Layers,
+  ArrowRight,
+  Globe,
+  AlertCircle,
+  Check,
 } from 'lucide-react';
 import { notify } from '../../utils/toast';
+
+function generateSlug(value) {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+}
 
 export const CreateApiPage = () => {
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [description, setDescription] = useState('');
   const [targetBaseUrl, setTargetBaseUrl] = useState('');
   const [category, setCategory] = useState('Developer Tools');
   const [version, setVersion] = useState('1.0');
-  const [authType, setAuthType] = useState('API_KEY');
+  const [authType] = useState('API_KEY');
 
   // Initial Endpoint
   const [pathPattern, setPathPattern] = useState('/current');
   const [httpMethod, setHttpMethod] = useState('GET');
-  const [rateLimitRps, setRateLimitRps] = useState(20);
+  const [rateLimitRps] = useState(20);
 
   // Initial Pricing Plan
   const [planName, setPlanName] = useState('Free Tier');
@@ -39,8 +47,32 @@ export const CreateApiPage = () => {
 
   const handleNameChange = (val) => {
     setName(val);
-    if (!slug) {
-      setSlug(val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''));
+    if (!slugManuallyEdited) {
+      setSlug(generateSlug(val));
+    }
+  };
+
+  const handleSlugChange = (val) => {
+    setSlug(val);
+    if (val.trim() === '') {
+      setSlugManuallyEdited(false);
+    } else {
+      setSlugManuallyEdited(true);
+    }
+  };
+
+  const handleTierChange = (tier) => {
+    setPlanTier(tier);
+    if (tier === 'FREE') {
+      setMonthlyPrice('0.00');
+      if (planName === 'Pro Tier' || planName === 'Enterprise Tier') {
+        setPlanName('Free Tier');
+      }
+    } else {
+      if (monthlyPrice === '0.00') setMonthlyPrice('99.00');
+      if (planName === 'Free Tier') {
+        setPlanName(tier === 'ENTERPRISE' ? 'Enterprise Tier' : 'Pro Tier');
+      }
     }
   };
 
@@ -74,15 +106,16 @@ export const CreateApiPage = () => {
       }
 
       // 3. Add Initial Plan
-      const priceInCents = Math.round((parseFloat(monthlyPrice) || 0) * 100);
-      const resolvedPlanType = (planTier === 'PAID' || planTier === 'PRO') ? 'PAID' : 'FREE';
+      const effectivePrice = planTier === 'FREE' ? 0 : (parseFloat(monthlyPrice) || 0);
+      const priceInCents = Math.round(effectivePrice * 100);
+      const resolvedPlanType = planTier === 'FREE' ? 'FREE' : 'PAID';
 
       await ownerApi.addPlan(newApi.id, {
         name: planName,
         planType: resolvedPlanType,
         tier: resolvedPlanType,
         priceCents: priceInCents,
-        monthlyPrice: parseFloat(monthlyPrice) || 0,
+        monthlyPrice: effectivePrice,
         quotaMonthly: Number(monthlyQuota) || 5000,
         monthlyQuota: Number(monthlyQuota) || 5000,
         rateLimitRps: Number(rateLimitRps) || 10,
@@ -148,8 +181,8 @@ export const CreateApiPage = () => {
                 type="text"
                 required
                 value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-                placeholder="e.g. weather-forecast"
+                onChange={(e) => handleSlugChange(e.target.value)}
+                placeholder="e.g. weather-forecast-api"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-indigo-300 focus:outline-none focus:border-indigo-500"
               />
               <span className="text-[10px] text-slate-500 mt-1 block">
@@ -158,19 +191,32 @@ export const CreateApiPage = () => {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">Target Base URL</label>
-            <input
-              type="url"
-              required
-              value={targetBaseUrl}
-              onChange={(e) => setTargetBaseUrl(e.target.value)}
-              placeholder="https://api.example.com/v1"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono text-emerald-400 focus:outline-none focus:border-indigo-500"
-            />
-            <span className="text-[10px] text-slate-500 mt-1 block">
-              Protected against SSRF. Private IPs (127.0.0.1, 10.x, 192.168.x) are strictly verified.
-            </span>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="md:col-span-3">
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Target Base URL</label>
+              <input
+                type="url"
+                required
+                value={targetBaseUrl}
+                onChange={(e) => setTargetBaseUrl(e.target.value)}
+                placeholder="https://api.example.com/v1"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono text-emerald-400 focus:outline-none focus:border-indigo-500"
+              />
+              <span className="text-[10px] text-slate-500 mt-1 block">
+                Protected against SSRF. Private IPs (127.0.0.1, 10.x, 192.168.x) are strictly blocked.
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Version</label>
+              <input
+                type="text"
+                value={version}
+                onChange={(e) => setVersion(e.target.value)}
+                placeholder="1.0"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -260,7 +306,7 @@ export const CreateApiPage = () => {
               <label className="block text-xs font-semibold text-slate-300 mb-1">Tier</label>
               <select
                 value={planTier}
-                onChange={(e) => setPlanTier(e.target.value)}
+                onChange={(e) => handleTierChange(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
               >
                 <option value="FREE">FREE</option>
@@ -270,14 +316,15 @@ export const CreateApiPage = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Monthly Price ($)</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Monthly Price (₹)</label>
               <input
                 type="number"
                 step="0.01"
                 min="0"
-                value={monthlyPrice}
+                disabled={planTier === 'FREE'}
+                value={planTier === 'FREE' ? '0.00' : monthlyPrice}
                 onChange={(e) => setMonthlyPrice(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white font-mono"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white font-mono disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
 
@@ -313,7 +360,7 @@ export const CreateApiPage = () => {
           <button
             type="button"
             onClick={() => navigate('/owner/apis')}
-            className="px-6 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-750"
+            className="px-6 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-700"
           >
             Cancel
           </button>

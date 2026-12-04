@@ -17,8 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import com.apishield.common.constant.HeaderConstants;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.client.RestClient;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -29,6 +34,44 @@ public class AnalyticsQueryService {
 
     private final UsageStatisticRepository usageStatisticRepository;
     private final RequestLogRepository requestLogRepository;
+
+    @Value("${services.registry-service.url:http://127.0.0.1:8082}")
+    private String registryServiceUrl;
+
+    @SuppressWarnings("unchecked")
+    private List<String> fetchOwnerApiIds(String ownerId) {
+        if (ownerId == null || ownerId.isBlank() || "admin".equalsIgnoreCase(ownerId)) {
+            return Collections.emptyList();
+        }
+        try {
+            RestClient restClient = RestClient.builder().baseUrl(registryServiceUrl).build();
+            Map<String, Object> root = restClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/api/v1/apis")
+                            .queryParam("page", 0)
+                            .queryParam("size", 1000)
+                            .build())
+                    .header(HeaderConstants.X_USER_ID, ownerId)
+                    .retrieve()
+                    .body(Map.class);
+
+            if (root != null && root.containsKey("content")) {
+                List<String> ids = new ArrayList<>();
+                Object contentObj = root.get("content");
+                if (contentObj instanceof List<?> list) {
+                    for (Object item : list) {
+                        if (item instanceof Map<?, ?> itemMap && itemMap.get("id") != null) {
+                            ids.add(itemMap.get("id").toString());
+                        }
+                    }
+                }
+                return ids;
+            }
+        } catch (Exception e) {
+            log.warn("Failed to fetch owner APIs from registry service for owner {}: {}", ownerId, e.getMessage());
+        }
+        return Collections.emptyList();
+    }
 
     public OwnerOverviewResponse getOwnerOverview(String ownerId, String apiId, Integer days) {
         int windowDays = (days != null && days > 0) ? days : 30;
@@ -41,7 +84,44 @@ public class AnalyticsQueryService {
         double avgLatency;
         List<Integer> latencies;
 
-        if (apiId != null && !apiId.isBlank()) {
+        List<String> ownerApis = fetchOwnerApiIds(ownerId);
+        if (ownerId != null && !ownerId.isBlank() && !"admin".equalsIgnoreCase(ownerId)) {
+            if (ownerApis.isEmpty()) {
+                // Owner has no APIs registered yet
+                return OwnerOverviewResponse.builder()
+                        .totalRequests(0)
+                        .successfulRequests(0)
+                        .errorCount(0)
+                        .errorRate(0.0)
+                        .averageLatencyMs(0.0)
+                        .p95LatencyMs(0)
+                        .build();
+            }
+            if (apiId != null && !apiId.isBlank()) {
+                if (!ownerApis.contains(apiId)) {
+                    // Owner does not own this API: enforce isolation!
+                    return OwnerOverviewResponse.builder()
+                            .totalRequests(0)
+                            .successfulRequests(0)
+                            .errorCount(0)
+                            .errorRate(0.0)
+                            .averageLatencyMs(0.0)
+                            .p95LatencyMs(0)
+                            .build();
+                }
+                totalRequests = usageStatisticRepository.sumTotalRequestsForApiSince(apiId, startDate);
+                successfulRequests = usageStatisticRepository.sumSuccessfulRequestsForApiSince(apiId, startDate);
+                errorCount = usageStatisticRepository.sumErrorsForApiSince(apiId, startDate);
+                avgLatency = usageStatisticRepository.avgLatencyForApiSince(apiId, startDate);
+                latencies = requestLogRepository.findLatenciesForApiSince(apiId, sinceInstant);
+            } else {
+                totalRequests = usageStatisticRepository.sumTotalRequestsForApiIdsSince(ownerApis, startDate);
+                successfulRequests = usageStatisticRepository.sumSuccessfulRequestsForApiIdsSince(ownerApis, startDate);
+                errorCount = usageStatisticRepository.sumErrorsForApiIdsSince(ownerApis, startDate);
+                avgLatency = usageStatisticRepository.avgLatencyForApiIdsSince(ownerApis, startDate);
+                latencies = requestLogRepository.findLatenciesForApiIdsSince(ownerApis, sinceInstant);
+            }
+        } else if (apiId != null && !apiId.isBlank()) {
             totalRequests = usageStatisticRepository.sumTotalRequestsForApiSince(apiId, startDate);
             successfulRequests = usageStatisticRepository.sumSuccessfulRequestsForApiSince(apiId, startDate);
             errorCount = usageStatisticRepository.sumErrorsForApiSince(apiId, startDate);
@@ -108,12 +188,20 @@ public class AnalyticsQueryService {
     public DeveloperQuotaResponse getDeveloperQuota(String developerId) {
         String devId = (developerId != null && !developerId.isBlank()) ? developerId : "anonymous";
         LocalDate startOfMonth = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
         long currentMonthUsage = usageStatisticRepository.sumTotalRequestsForDeveloperSince(devId, startOfMonth);
+
+        List<UsageStatistic> devStats = usageStatisticRepository
+                .findByDeveloperIdAndPeriodDateBetweenOrderByPeriodDateAscPeriodHourAsc(devId, startOfMonth, today);
+        Map<String, Long> usageByApi = devStats.stream()
+                .filter(s -> s.getApiId() != null)
+                .collect(Collectors.groupingBy(UsageStatistic::getApiId, Collectors.summingLong(UsageStatistic::getTotalRequests)));
 
         return DeveloperQuotaResponse.builder()
                 .developerId(devId)
                 .currentMonthUsage(currentMonthUsage)
-                .period(startOfMonth + " to " + LocalDate.now(ZoneOffset.UTC))
+                .period(startOfMonth + " to " + today)
+                .usageByApi(usageByApi)
                 .build();
     }
 

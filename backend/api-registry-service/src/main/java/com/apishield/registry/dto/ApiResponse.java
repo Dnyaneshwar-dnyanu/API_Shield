@@ -4,6 +4,7 @@ import com.apishield.registry.model.ApiStatus;
 import lombok.*;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Getter
@@ -25,4 +26,6 @@ public class ApiResponse {
     private boolean isPublic;
     private Instant createdAt;
     private Instant updatedAt;
+    private List<EndpointResponse> endpoints;
+    private List<PlanResponse> plans;
 }

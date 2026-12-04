@@ -101,7 +101,7 @@ public class NotificationServiceImpl implements NotificationService {
                 ? notificationRepository.findByRecipientUserIdAndIsReadFalseOrderByCreatedAtDesc(userId, pageable)
                 : notificationRepository.findByRecipientUserIdOrderByCreatedAtDesc(userId, pageable);
 
-        return page.map(NotificationResponse::fromEntity);
+        return page.map(this::toEnrichedResponse);
     }
 
     @Override
@@ -116,7 +116,25 @@ public class NotificationServiceImpl implements NotificationService {
 
         notification.setRead(true);
         notification = notificationRepository.save(notification);
-        return NotificationResponse.fromEntity(notification);
+        return toEnrichedResponse(notification);
+    }
+
+    private NotificationResponse toEnrichedResponse(Notification entity) {
+        NotificationResponse response = NotificationResponse.fromEntity(entity);
+        Map<String, Object> payloadMap = Collections.emptyMap();
+        if (entity.getContentPayload() != null && !entity.getContentPayload().isBlank()) {
+            try {
+                payloadMap = objectMapper.readValue(entity.getContentPayload(), new TypeReference<>() {});
+            } catch (Exception ignored) {
+                payloadMap = Map.of("message", entity.getContentPayload());
+            }
+        }
+        String summary = templateEngine.renderSummaryMessage(entity.getTemplateKey(), payloadMap);
+        if (summary == null || summary.isBlank()) {
+            summary = entity.getTitle();
+        }
+        response.setMessage(summary);
+        return response;
     }
 
     @Override

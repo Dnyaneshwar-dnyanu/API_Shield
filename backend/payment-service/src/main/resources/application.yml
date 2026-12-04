@@ -73,7 +73,7 @@ razorpay:
   key-id: ${RAZORPAY_KEY_ID:rzp_test_apishield_key}
   key-secret: ${RAZORPAY_KEY_SECRET:rzp_test_apishield_secret}
   webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:rzp_test_webhook_secret}
-  mock: ${RAZORPAY_MOCK:true}
+  mock: ${RAZORPAY_MOCK:false}
 
 services:
   subscription-service:

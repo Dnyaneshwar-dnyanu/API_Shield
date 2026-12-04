@@ -1,21 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { apiKeyApi } from '../../api/apiKeyApi';
 import { subscriptionApi } from '../../api/subscriptionApi';
-import { 
-  Key, 
-  Plus, 
-  Trash2, 
-  Copy, 
-  Check, 
-  AlertTriangle, 
-  Lock, 
-  ShieldCheck, 
-  Clock,
-  RefreshCw
+import {
+  Key,
+  Plus,
+  Trash2,
+  Copy,
+  Check,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
 import { notify } from '../../utils/toast';
+import { formatDate, maskApiKey } from '../../utils/formatters';
 
 const STORAGE_KEY = 'apishield_developer_keys';
 
@@ -51,6 +49,10 @@ export const ApiKeysPage = () => {
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState(null);
 
+  // Destructive Action Confirmation Modal
+  const [confirmAction, setConfirmAction] = useState(null); // { type: 'rotate'|'revoke', key }
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
   // Single-view raw key modal
   const [rawKeyData, setRawKeyData] = useState(null);
   const [copiedKey, setCopiedKey] = useState(false);
@@ -67,12 +69,19 @@ export const ApiKeysPage = () => {
     fetchKeys();
     subscriptionApi.getMySubscriptions({ page: 0, size: 50 })
       .then((data) => {
-        const subs = data.content || [];
+        const subs = (data.content || []).filter((s) => s.status === 'ACTIVE');
         setSubscriptions(subs);
         if (subs.length > 0) setSelectedSubId(subs[0].id);
       })
       .catch(() => setSubscriptions([]));
   }, []);
+
+  const subById = {};
+  const subByApiId = {};
+  subscriptions.forEach((s) => {
+    subById[s.id] = s;
+    if (s.apiId) subByApiId[s.apiId] = s;
+  });
 
   const handleGenerateSubmit = async (e) => {
     e.preventDefault();
@@ -102,16 +111,14 @@ export const ApiKeysPage = () => {
 
       setIsGenerateOpen(false);
       setKeyName('');
-      setRawKeyData(data); // Display unmasked key in reveal-once modal
+      setRawKeyData(data);
       notify.success('API key generated! Please copy and store it safely.');
       fetchKeys();
     } catch (err) {
       let msg = err.response?.data?.detail || err.response?.data?.message || 'Failed to generate API key';
       if (err.response?.data?.errors && typeof err.response.data.errors === 'object') {
         const fieldMsgs = Object.values(err.response.data.errors);
-        if (fieldMsgs.length > 0) {
-          msg = fieldMsgs.join('; ');
-        }
+        if (fieldMsgs.length > 0) msg = fieldMsgs.join('; ');
       }
       setGenerateError(msg);
       notify.error(err, msg);
@@ -128,35 +135,42 @@ export const ApiKeysPage = () => {
     setTimeout(() => setCopiedId(null), 2500);
   };
 
-  const handleRotateKey = async (id) => {
-    if (!window.confirm('Rotate this API key? A new secret will be generated and the old one will be revoked immediately.')) return;
-    setRollingId(id);
-    try {
-      const data = await apiKeyApi.rollKey(id);
-      const rawSecret = data.apiKey || data.rawApiKey || data.key || '';
-      if (rawSecret) {
-        saveClientKey(data.id || id, data.keyPrefix, rawSecret);
-        setLocalKeys(getStoredKeys());
-        navigator.clipboard.writeText(rawSecret);
-        notify.success('API key rotated! New key copied to clipboard.');
-      }
-      setRawKeyData(data);
-      fetchKeys();
-    } catch (err) {
-      notify.error(err, 'Failed to rotate API key');
-    } finally {
-      setRollingId(null);
-    }
-  };
+  const executeConfirmedAction = async () => {
+    if (!confirmAction) return;
+    const { type, key } = confirmAction;
+    setConfirmBusy(true);
 
-  const handleRevoke = async (id) => {
-    if (!window.confirm('Are you sure you want to revoke this API key? This action is permanent and cannot be undone.')) return;
-    try {
-      await apiKeyApi.revokeKey(id, 'User manually revoked from portal');
-      notify.success('API key revoked successfully');
-      fetchKeys();
-    } catch (err) {
-      notify.error(err, 'Failed to revoke API key');
+    if (type === 'rotate') {
+      setRollingId(key.id);
+      try {
+        const data = await apiKeyApi.rollKey(key.id);
+        const rawSecret = data.apiKey || data.rawApiKey || data.key || '';
+        if (rawSecret) {
+          saveClientKey(data.id || key.id, data.keyPrefix, rawSecret);
+          setLocalKeys(getStoredKeys());
+          navigator.clipboard.writeText(rawSecret);
+          notify.success('API key rotated! New key copied to clipboard.');
+        }
+        setConfirmAction(null);
+        setRawKeyData(data);
+        fetchKeys();
+      } catch (err) {
+        notify.error(err, 'Failed to rotate API key');
+      } finally {
+        setRollingId(null);
+        setConfirmBusy(false);
+      }
+    } else if (type === 'revoke') {
+      try {
+        await apiKeyApi.revokeKey(key.id, 'User manually revoked from portal');
+        notify.success('API key revoked successfully');
+        setConfirmAction(null);
+        fetchKeys();
+      } catch (err) {
+        notify.error(err, 'Failed to revoke API key');
+      } finally {
+        setConfirmBusy(false);
+      }
     }
   };
 
@@ -200,6 +214,7 @@ export const ApiKeysPage = () => {
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 font-mono">
                   <th className="pb-3 font-normal">Key Name</th>
+                  <th className="pb-3 font-normal">API Scope</th>
                   <th className="pb-3 font-normal">Key Identifier</th>
                   <th className="pb-3 font-normal">Status</th>
                   <th className="pb-3 font-normal">Burst RPS</th>
@@ -214,21 +229,32 @@ export const ApiKeysPage = () => {
                   const hasStoredKey = !!storedRawKey;
                   const isCopied = copiedId === k.id;
                   const isRolling = rollingId === k.id;
+                  const linkedSub = subById[k.subscriptionId] || subByApiId[k.apiId];
 
                   return (
-                    <tr key={k.id} className="hover:bg-slate-850/50">
-                      <td className="py-3 font-sans font-bold text-white">{k.name}</td>
-                      <td className="py-3">
+                    <tr key={k.id} className="hover:bg-slate-800/40">
+                      <td className="py-3.5 font-sans font-bold text-white">{k.name}</td>
+                      <td className="py-3.5 font-sans">
+                        {linkedSub ? (
+                          <div>
+                            <span className="text-slate-200 font-semibold block">{linkedSub.apiName}</span>
+                            <span className="text-[11px] text-indigo-400">{linkedSub.planName}</span>
+                          </div>
+                        ) : k.apiId ? (
+                          <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px]">
+                            Scoped API Key
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/20 text-[11px]">
+                            Global Developer Key
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5">
                         <div className="flex items-center space-x-2">
-                          {hasStoredKey ? (
-                            <span className="text-emerald-400 font-mono">
-                              {storedRawKey.substring(0, 18)}••••••••
-                            </span>
-                          ) : (
-                            <span className="text-indigo-300">
-                              ash_live_{prefixClean}_••••••••••••
-                            </span>
-                          )}
+                          <span className={hasStoredKey ? 'text-emerald-400' : 'text-indigo-300'}>
+                            {maskApiKey(storedRawKey, k.keyPrefix)}
+                          </span>
 
                           {hasStoredKey ? (
                             <button
@@ -245,9 +271,9 @@ export const ApiKeysPage = () => {
                               <button
                                 type="button"
                                 disabled={isRolling}
-                                onClick={() => handleRotateKey(k.id)}
+                                onClick={() => setConfirmAction({ type: 'rotate', key: k })}
                                 className="px-2 py-0.5 rounded bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 hover:text-white transition flex items-center space-x-1 text-[11px]"
-                                title="Re-reveal / rotate key to get a fresh copy"
+                                title="Rotate key to generate and copy a fresh secret"
                               >
                                 <RefreshCw className={`w-3 h-3 ${isRolling ? 'animate-spin' : ''}`} />
                                 <span>{isRolling ? 'Rotating...' : 'Rotate & Copy'}</span>
@@ -256,47 +282,39 @@ export const ApiKeysPage = () => {
                           )}
                         </div>
                       </td>
-                      <td className="py-3">
+                      <td className="py-3.5">
                         <StatusBadge status={k.status} />
                       </td>
-                      <td className="py-3 text-slate-400">{k.rateLimitRps || 10} RPS</td>
-                      <td className="py-3 text-slate-500">
-                        {new Date(k.createdAt).toLocaleDateString()}
+                      <td className="py-3.5 text-slate-400">{k.rateLimitRps || 10} RPS</td>
+                      <td className="py-3.5 font-sans text-slate-400">
+                        {formatDate(k.createdAt)}
                       </td>
-                      <td className="py-3 text-right">
-                        <div className="flex items-center justify-end space-x-1">
-                          {hasStoredKey && (
+                      <td className="py-3.5 text-right">
+                        {k.status === 'ACTIVE' ? (
+                          <div className="flex items-center justify-end space-x-1">
                             <button
                               type="button"
-                              onClick={() => handleCopyKey(storedRawKey, k.id)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-800 transition"
-                              title="Copy API Key"
+                              disabled={isRolling}
+                              onClick={() => setConfirmAction({ type: 'rotate', key: k })}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-400 hover:bg-slate-800 transition relative group"
+                              title="Rotate Key"
+                              aria-label="Rotate Key"
                             >
-                              <Copy className="w-4 h-4" />
+                              <RefreshCw className={`w-4 h-4 ${isRolling ? 'animate-spin' : ''}`} />
                             </button>
-                          )}
-                          {k.status === 'ACTIVE' && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={isRolling}
-                                onClick={() => handleRotateKey(k.id)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-400 hover:bg-slate-800 transition"
-                                title="Rotate / Re-roll Key"
-                              >
-                                <RefreshCw className={`w-4 h-4 ${isRolling ? 'animate-spin' : ''}`} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleRevoke(k.id)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition"
-                                title="Revoke Key"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </>
-                          )}
-                        </div>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmAction({ type: 'revoke', key: k })}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition"
+                              title="Revoke Key"
+                              aria-label="Revoke Key"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] font-sans text-slate-600">Inactive</span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -337,11 +355,15 @@ export const ApiKeysPage = () => {
               onChange={(e) => setSelectedSubId(e.target.value)}
               className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
             >
-              {subscriptions.map((sub) => (
-                <option key={sub.id} value={sub.id}>
-                  {sub.apiName || 'API'} — {sub.planName || 'Plan'} ({sub.id.substring(0, 8)}...)
-                </option>
-              ))}
+              {subscriptions.length === 0 ? (
+                <option value="">No active subscriptions found</option>
+              ) : (
+                subscriptions.map((sub) => (
+                  <option key={sub.id} value={sub.id}>
+                    {sub.apiName || 'API'} — {sub.planName || 'Plan'}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -368,6 +390,51 @@ export const ApiKeysPage = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Confirmation Modal for Rotate / Revoke */}
+      <Modal
+        isOpen={!!confirmAction}
+        onClose={() => setConfirmAction(null)}
+        title={confirmAction?.type === 'rotate' ? 'Rotate API Key' : 'Revoke API Key'}
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-start space-x-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+            <p>
+              {confirmAction?.type === 'rotate'
+                ? `Rotating "${confirmAction?.key?.name}" will immediately invalidate the existing secret and generate a replacement key.`
+                : `Revoking "${confirmAction?.key?.name}" is permanent. Requests using this key will immediately receive 401 Unauthorized.`}
+            </p>
+          </div>
+
+          <div className="flex justify-end space-x-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setConfirmAction(null)}
+              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={confirmBusy}
+              onClick={executeConfirmedAction}
+              className={`px-4 py-2 rounded-lg text-white text-xs font-semibold disabled:opacity-50 ${
+                confirmAction?.type === 'rotate'
+                  ? 'bg-indigo-600 hover:bg-indigo-500'
+                  : 'bg-rose-600 hover:bg-rose-500'
+              }`}
+            >
+              {confirmBusy
+                ? 'Processing...'
+                : confirmAction?.type === 'rotate'
+                ? 'Confirm Rotate'
+                : 'Confirm Revoke'}
+            </button>
+          </div>
+        </div>
       </Modal>
 
       {/* Single-View Raw Key Reveal Modal */}
@@ -419,7 +486,7 @@ export const ApiKeysPage = () => {
               <button
                 type="button"
                 onClick={() => setRawKeyData(null)}
-                className="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-white text-xs font-semibold transition"
+                className="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition"
               >
                 I Have Copied My Key Safely
               </button>

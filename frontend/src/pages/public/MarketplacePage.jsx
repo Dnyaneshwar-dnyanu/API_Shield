@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { catalogApi } from '../../api/catalogApi';
-import { Search, Filter, Layers, ArrowRight, Zap, Check } from 'lucide-react';
+import { subscriptionApi } from '../../api/subscriptionApi';
+import { useAuth } from '../../context/AuthContext';
+import { Search, Filter, Layers, ArrowRight, CheckCircle } from 'lucide-react';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { formatPrice } from '../../utils/formatters';
 
 const CATEGORIES = [
   'All',
@@ -15,7 +18,9 @@ const CATEGORIES = [
 ];
 
 export const MarketplacePage = () => {
+  const { isAuthenticated, isDeveloper } = useAuth();
   const [apis, setApis] = useState([]);
+  const [subscribedApiIds, setSubscribedApiIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -43,10 +48,39 @@ export const MarketplacePage = () => {
     fetchCatalog();
   }, [selectedCategory, page]);
 
+  useEffect(() => {
+    if (isAuthenticated && isDeveloper) {
+      subscriptionApi.getMySubscriptions({ page: 0, size: 100 })
+        .then((data) => {
+          const activeIds = new Set(
+            (data.content || [])
+              .filter((s) => s.status === 'ACTIVE')
+              .map((s) => s.apiId)
+          );
+          setSubscribedApiIds(activeIds);
+        })
+        .catch(() => setSubscribedApiIds(new Set()));
+    } else {
+      setSubscribedApiIds(new Set());
+    }
+  }, [isAuthenticated, isDeveloper]);
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setPage(0);
     fetchCatalog();
+  };
+
+  const getPricingSummary = (api) => {
+    const count = api.planCount ?? api.plans?.length ?? 0;
+    const planLabel = `${count} ${count === 1 ? 'Plan' : 'Plans'}`;
+    if (api.hasFreePlan || api.minPriceCents === 0) {
+      return `Starts at Free • ${planLabel}`;
+    }
+    if (api.minPriceCents != null || api.minMonthlyPrice != null) {
+      return `Starts at ${formatPrice(api.minPriceCents, api.minMonthlyPrice)}/mo • ${planLabel}`;
+    }
+    return `${count || 1} ${(count || 1) === 1 ? 'Plan' : 'Plans'} Available`;
   };
 
   return (
@@ -111,47 +145,58 @@ export const MarketplacePage = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 py-4">
-          {apis.map((api) => (
-            <div
-              key={api.id}
-              className="p-6 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col justify-between hover:border-indigo-500/40 transition duration-200 group"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                    {api.category || 'General'}
-                  </span>
-                  <StatusBadge status="PUBLISHED" />
+          {apis.map((api) => {
+            const isSubscribed = subscribedApiIds.has(api.id);
+            return (
+              <div
+                key={api.id}
+                className="p-6 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col justify-between hover:border-indigo-500/40 transition duration-200 group"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                      {api.category || 'General'}
+                    </span>
+                    <div className="flex items-center space-x-1.5">
+                      {isSubscribed && (
+                        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                          <CheckCircle className="w-3 h-3" />
+                          <span>Subscribed</span>
+                        </span>
+                      )}
+                      <StatusBadge status="PUBLISHED" />
+                    </div>
+                  </div>
+
+                  <h3 className="text-lg font-bold text-white group-hover:text-indigo-400 transition">
+                    {api.name}
+                  </h3>
+
+                  <div className="flex items-center space-x-1.5 text-xs font-mono text-slate-400 mt-1">
+                    <span className="text-emerald-400">PROXY:</span>
+                    <span className="truncate">/gateway/{api.slug}/**</span>
+                  </div>
+
+                  <p className="text-sm text-slate-400 mt-3 line-clamp-3">
+                    {api.description || 'Enterprise API ready for integration.'}
+                  </p>
                 </div>
 
-                <h3 className="text-lg font-bold text-white group-hover:text-indigo-400 transition">
-                  {api.name}
-                </h3>
-
-                <div className="flex items-center space-x-1.5 text-xs font-mono text-slate-400 mt-1">
-                  <span className="text-emerald-400">PROXY:</span>
-                  <span>/gateway/{api.slug}/**</span>
+                <div className="pt-6 mt-6 border-t border-slate-800 flex items-center justify-between gap-2">
+                  <div className="text-xs font-medium text-slate-300">
+                    {getPricingSummary(api)}
+                  </div>
+                  <Link
+                    to={`/marketplace/${api.slug}`}
+                    className="px-3.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white text-xs font-semibold flex items-center space-x-1 transition flex-shrink-0"
+                  >
+                    <span>View Details</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
-
-                <p className="text-sm text-slate-400 mt-3 line-clamp-3">
-                  {api.description || 'Enterprise API ready for integration.'}
-                </p>
               </div>
-
-              <div className="pt-6 mt-6 border-t border-slate-800 flex items-center justify-between">
-                <div className="text-xs text-slate-400">
-                  <span className="font-semibold text-white">{api.plans?.length || 1}</span> Tier(s) Available
-                </div>
-                <Link
-                  to={`/marketplace/${api.slug}`}
-                  className="px-3.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white text-xs font-semibold flex items-center space-x-1 transition"
-                >
-                  <span>View Details</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

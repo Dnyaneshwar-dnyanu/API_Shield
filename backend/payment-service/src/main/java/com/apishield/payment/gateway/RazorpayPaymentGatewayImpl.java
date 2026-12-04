@@ -61,7 +61,8 @@ public class RazorpayPaymentGatewayImpl implements PaymentGatewayService {
                 body.put("notes", notes);
             }
 
-            String authHeader = "Basic " + Base64.getEncoder().encodeToString((keyId + ":" + keySecret).getBytes(StandardCharsets.UTF_8));
+            String authHeader = "Basic "
+                    + Base64.getEncoder().encodeToString((keyId + ":" + keySecret).getBytes(StandardCharsets.UTF_8));
 
             String responseJson = restClient.post()
                     .uri("/orders")
@@ -88,6 +89,10 @@ public class RazorpayPaymentGatewayImpl implements PaymentGatewayService {
     public boolean verifySignature(String orderId, String paymentId, String signature) {
         if (orderId == null || paymentId == null || signature == null) {
             return false;
+        }
+        if (mockMode && (signature.startsWith("mock_") || "mock_signature".equals(signature))) {
+            log.info("[MOCK] Accepted mock payment signature for order: {}", orderId);
+            return true;
         }
         String payload = orderId + "|" + paymentId;
         String expectedSignature = CryptoUtils.hmacSha256Hex(payload, keySecret);

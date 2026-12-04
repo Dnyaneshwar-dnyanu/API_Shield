@@ -118,4 +118,50 @@ public class NotificationTemplateEngine {
                 params.getOrDefault("message", "")
         );
     }
+
+    public String renderSummaryMessage(NotificationTemplateKey templateKey, Map<String, Object> params) {
+        if (templateKey == null) {
+            return String.valueOf(params.getOrDefault("message", "Notification received."));
+        }
+        return switch (templateKey) {
+            case WELCOME_EMAIL -> {
+                String name = String.valueOf(params.getOrDefault("name", "Developer"));
+                yield "Welcome to APIShield, " + name + "! Your account is active and ready to use.";
+            }
+            case PAYMENT_SUCCESS -> {
+                String currency = String.valueOf(params.getOrDefault("currency", "INR"));
+                String amount = String.valueOf(params.getOrDefault("amount", "0.00"));
+                String apiName = params.get("apiName") != null ? String.valueOf(params.get("apiName")) : null;
+                yield apiName != null
+                        ? String.format("Payment of %s %s for %s succeeded. Your subscription is now active.", currency, amount, apiName)
+                        : String.format("Payment of %s %s succeeded. Your subscription is now active.", currency, amount);
+            }
+            case PAYMENT_FAILED -> {
+                String reason = String.valueOf(params.getOrDefault("reason", "Payment was declined"));
+                yield "Payment failed: " + reason + ". Please retry from My Subscriptions.";
+            }
+            case SUBSCRIPTION_ACTIVATED -> {
+                String apiLabel = params.get("apiName") != null ? String.valueOf(params.get("apiName")) : "your selected API";
+                String planLabel = params.get("planName") != null ? String.valueOf(params.get("planName")) : "Selected Plan";
+                Object quotaObj = params.get("quotaMonthly");
+                String quotaText = (quotaObj != null && !String.valueOf(quotaObj).isBlank())
+                        ? String.format(" — %s req/mo", quotaObj)
+                        : "";
+                yield String.format("Your subscription to %s (%s%s) is now active.", apiLabel, planLabel, quotaText);
+            }
+            case SUBSCRIPTION_CANCELLED ->
+                    "Your API subscription has been cancelled and associated API keys have been revoked.";
+            case KEY_GENERATED -> {
+                String prefix = String.valueOf(params.getOrDefault("prefix", ""));
+                yield prefix.isBlank()
+                        ? "A new API key was generated for your subscription."
+                        : String.format("A new API key (%s...) was generated for your subscription.", prefix);
+            }
+            case KEY_REVOKED -> {
+                String reason = String.valueOf(params.getOrDefault("reason", "Manual revocation"));
+                yield "An API key was revoked (" + reason + ") and can no longer authenticate requests.";
+            }
+            case DIRECT_ALERT -> String.valueOf(params.getOrDefault("message", "Notification alert."));
+        };
+    }
 }

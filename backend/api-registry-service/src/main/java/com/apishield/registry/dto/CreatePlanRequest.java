@@ -27,9 +27,14 @@ public class CreatePlanRequest {
     private PlanType planType = PlanType.FREE;
 
     @Min(value = 0, message = "Price in cents must be zero or positive")
-    @JsonAlias({"priceCents", "price_cents", "monthlyPrice", "monthly_price"})
+    @JsonProperty("priceCents")
+    @JsonAlias({"price_cents"})
     @Builder.Default
     private Integer priceCents = 0;
+
+    @JsonProperty("monthlyPrice")
+    @JsonAlias({"monthly_price"})
+    private java.math.BigDecimal monthlyPrice;
 
     @NotNull(message = "Billing cycle is required")
     @JsonAlias({"billingCycle", "billing_cycle"})
@@ -51,6 +56,12 @@ public class CreatePlanRequest {
     private Boolean isActive = true;
 
     public int getPriceCents() {
+        if (priceCents != null && priceCents > 0) {
+            return priceCents;
+        }
+        if (monthlyPrice != null && monthlyPrice.compareTo(java.math.BigDecimal.ZERO) > 0) {
+            return monthlyPrice.multiply(java.math.BigDecimal.valueOf(100)).intValue();
+        }
         return priceCents != null ? priceCents : 0;
     }
 

@@ -140,6 +140,8 @@ public class DataPlaneGatewayFilterFactory extends AbstractGatewayFilterFactory<
                 .switchIfEmpty(Mono.error(new GatewayException(HttpStatus.NOT_FOUND, "API Not Found",
                         "No published API found matching slug: " + apiSlug)))
                 .flatMap(apiMetadata -> {
+                    exchange.getAttributes().put("apiMetadata", apiMetadata);
+                    exchange.getAttributes().put("apiSlug", apiSlug);
                     if (!"PUBLISHED".equalsIgnoreCase(apiMetadata.getStatus())) {
                         return Mono.error(new GatewayException(HttpStatus.NOT_FOUND, "API Not Available",
                                 "API is not currently published (status: " + apiMetadata.getStatus() + ")"));
@@ -154,8 +156,9 @@ public class DataPlaneGatewayFilterFactory extends AbstractGatewayFilterFactory<
 
                     return apiKeyVerificationService.verifyKey(rawApiKey)
                             .switchIfEmpty(Mono.error(new GatewayException(HttpStatus.UNAUTHORIZED, "Invalid API Key",
-                                    "The provided API key is invalid, revoked, or unrecognized.")))
+                                     "The provided API key is invalid, revoked, or unrecognized.")))
                             .flatMap(authData -> {
+                                exchange.getAttributes().put("authData", authData);
                                 // Phase 4: API Scope & Status Check
                                 if (!"ACTIVE".equalsIgnoreCase(authData.getStatus())) {
                                     return Mono.error(new GatewayException(HttpStatus.FORBIDDEN, "API Key Inactive",
@@ -228,7 +231,7 @@ public class DataPlaneGatewayFilterFactory extends AbstractGatewayFilterFactory<
                                                                         int statusCode = mutatedExchange.getResponse().getStatusCode() != null
                                                                                 ? mutatedExchange.getResponse().getStatusCode().value()
                                                                                 : 200;
-                                                                        publishTelemetry(finalCorrelationId, apiMetadata, authData,
+                                                                        publishTelemetry(finalCorrelationId, apiSlug, apiMetadata, authData,
                                                                                 request, statusCode, duration, null);
                                                                     });
                                                         }
@@ -239,14 +242,20 @@ public class DataPlaneGatewayFilterFactory extends AbstractGatewayFilterFactory<
                             });
                 })
                 .onErrorResume(GatewayException.class, ex -> {
+                    ApiMetadata meta = exchange.getAttribute("apiMetadata");
+                    ApiKeyAuthData auth = exchange.getAttribute("authData");
+                    String slug = exchange.getAttributeOrDefault("apiSlug", apiSlug);
                     return writeErrorResponse(exchange, ex.getStatus(), ex.getTitle(), ex.getMessage(),
-                            finalCorrelationId, apiSlug, null, null, null, startTime);
+                            finalCorrelationId, slug, meta, auth, null, startTime);
                 })
                 .onErrorResume(e -> {
                     log.error("Unhandled error in Data Plane proxy: {}", e.getMessage(), e);
+                    ApiMetadata meta = exchange.getAttribute("apiMetadata");
+                    ApiKeyAuthData auth = exchange.getAttribute("authData");
+                    String slug = exchange.getAttributeOrDefault("apiSlug", apiSlug);
                     return writeErrorResponse(exchange, HttpStatus.INTERNAL_SERVER_ERROR, "Internal Gateway Error",
                             "An unexpected error occurred while processing the request.",
-                            finalCorrelationId, apiSlug, null, null, e.getMessage(), startTime);
+                            finalCorrelationId, slug, meta, auth, e.getMessage(), startTime);
                 });
     }
 
@@ -302,7 +311,7 @@ public class DataPlaneGatewayFilterFactory extends AbstractGatewayFilterFactory<
                     .doFinally(signalType -> {
                         long duration = System.currentTimeMillis() - startTime;
                         int statusCode = clientResponse.statusCode().value();
-                        publishTelemetry(correlationId, apiMetadata, authData, request, statusCode, duration, null);
+                        publishTelemetry(correlationId, apiMetadata != null ? apiMetadata.getSlug() : null, apiMetadata, authData, request, statusCode, duration, null);
                     });
         });
     }
@@ -344,13 +353,14 @@ public class DataPlaneGatewayFilterFactory extends AbstractGatewayFilterFactory<
         DataBuffer buffer = response.bufferFactory().wrap(bytes);
 
         long duration = System.currentTimeMillis() - startTime;
-        publishTelemetry(correlationId, metadata, authData, exchange.getRequest(), status.value(), duration, title + ": " + detail);
+        publishTelemetry(correlationId, apiSlug, metadata, authData, exchange.getRequest(), status.value(), duration, title + ": " + detail);
 
         return response.writeWith(Mono.just(buffer));
     }
 
     private void publishTelemetry(
             String correlationId,
+            String fallbackSlug,
             ApiMetadata apiMetadata,
             ApiKeyAuthData authData,
             ServerHttpRequest request,
@@ -363,10 +373,12 @@ public class DataPlaneGatewayFilterFactory extends AbstractGatewayFilterFactory<
             clientIp = request.getRemoteAddress().getAddress().getHostAddress();
         }
 
+        String determinedSlug = apiMetadata != null ? apiMetadata.getSlug() : fallbackSlug;
+
         GatewayTelemetryEvent event = GatewayTelemetryEvent.builder()
                 .correlationId(correlationId)
                 .apiId(apiMetadata != null ? apiMetadata.getApiId() : (authData != null && authData.getApiId() != null ? UUID.fromString(authData.getApiId()) : null))
-                .apiSlug(apiMetadata != null ? apiMetadata.getSlug() : null)
+                .apiSlug(determinedSlug)
                 .developerId(authData != null ? authData.getDeveloperId() : null)
                 .subscriptionId(authData != null ? authData.getSubscriptionId() : null)
                 .keyId(authData != null ? authData.getKeyId() : null)

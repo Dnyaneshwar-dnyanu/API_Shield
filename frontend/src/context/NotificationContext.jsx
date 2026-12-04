@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useAuth } from './AuthContext';
 import { notificationApi } from '../api/notificationApi';
+import { catalogApi } from '../api/catalogApi';
 
 const NotificationContext = createContext(null);
 
@@ -8,6 +9,7 @@ export const NotificationProvider = ({ children }) => {
   const { isAuthenticated } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
+  const [lookupMaps, setLookupMaps] = useState({ apisById: {}, plansById: {} });
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -21,23 +23,42 @@ export const NotificationProvider = ({ children }) => {
     }
   }, [isAuthenticated]);
 
+  const fetchLookupMetadata = useCallback(async () => {
+    try {
+      const catalog = await catalogApi.listCatalog({ page: 0, size: 50 });
+      const apis = catalog?.content || [];
+      const apisById = {};
+      apis.forEach((a) => {
+        apisById[a.id] = a;
+      });
+      setLookupMaps((prev) => ({ ...prev, apisById }));
+    } catch {
+      // Ignore optional lookup errors
+    }
+  }, []);
+
   const fetchNotifications = useCallback(async () => {
     if (!isAuthenticated) return;
     setLoading(true);
     try {
-      const data = await notificationApi.getMyNotifications({ page: 0, size: 20 });
-      setNotifications(data.content || []);
+      const [notifRes] = await Promise.all([
+        notificationApi.getMyNotifications({ page: 0, size: 20 }),
+        fetchLookupMetadata(),
+      ]);
+      const items = notifRes.content || [];
+      setNotifications(items);
+      fetchUnreadCount();
     } catch {
       // Ignore error
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, fetchLookupMetadata, fetchUnreadCount]);
 
   useEffect(() => {
     if (isAuthenticated) {
       fetchUnreadCount();
-      const interval = setInterval(fetchUnreadCount, 30000); // 30s poll
+      const interval = setInterval(fetchUnreadCount, 30000);
       return () => clearInterval(interval);
     } else {
       setUnreadCount(0);
@@ -53,14 +74,24 @@ export const NotificationProvider = ({ children }) => {
   };
 
   const markAsRead = async (id) => {
+    const target = notifications.find((n) => n.id === id);
+    if (!target || target.isRead) return;
+
+    // Optimistic immediate UI update
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
+    );
+    setUnreadCount((prev) => Math.max(0, prev - 1));
+
     try {
       await notificationApi.markAsRead(id);
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
+      fetchUnreadCount();
     } catch {
-      // Ignore error
+      // Revert if API fails
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, isRead: false } : n))
+      );
+      fetchUnreadCount();
     }
   };
 
@@ -69,6 +100,7 @@ export const NotificationProvider = ({ children }) => {
       value={{
         unreadCount,
         notifications,
+        lookupMaps,
         isDrawerOpen,
         loading,
         toggleDrawer,

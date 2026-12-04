@@ -28,7 +28,11 @@ public class GatewayConfig {
     @Bean
     @Primary
     public WebClient webClient() {
-        return WebClient.builder().build();
+        return WebClient.builder()
+                .clientConnector(new org.springframework.http.client.reactive.ReactorClientHttpConnector(
+                        reactor.netty.http.client.HttpClient.create().followRedirect(true)
+                ))
+                .build();
     }
 
     @Bean

@@ -75,7 +75,7 @@ spring:
 
         # Analytics Service Control Plane Routes
         - id: analytics-service
-          uri: lb://analytics-service
+          uri: ${ANALYTICS_SERVICE_URL:lb://analytics-service}
           predicates:
             - Path=/api/v1/analytics/**
 
@@ -95,6 +95,8 @@ eureka:
     fetch-registry: true
   instance:
     prefer-ip-address: true
+    ip-address: ${HOST_IP:127.0.0.1}
+    instance-id: ${spring.application.name}:${server.port}
 
 apishield:
   gateway:

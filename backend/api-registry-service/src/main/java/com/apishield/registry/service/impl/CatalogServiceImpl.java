@@ -67,6 +67,12 @@ public class CatalogServiceImpl implements CatalogService {
         List<ApiEndpoint> endpoints = endpointRepository.findByApiIdAndIsActiveTrue(api.getId());
         List<ApiPlan> plans = planRepository.findByApiIdAndIsActiveTrue(api.getId());
 
+        boolean hasFreePlan = plans.stream().anyMatch(p -> p.getPriceCents() == 0);
+        Integer minPriceCents = plans.stream()
+                .map(ApiPlan::getPriceCents)
+                .min(Integer::compareTo)
+                .orElse(0);
+
         return CatalogItemResponse.builder()
                 .id(api.getId())
                 .name(api.getName())
@@ -76,6 +82,9 @@ public class CatalogServiceImpl implements CatalogService {
                 .versionLabel(api.getVersionLabel())
                 .endpointCount(endpoints.size())
                 .planCount(plans.size())
+                .hasFreePlan(hasFreePlan)
+                .minPriceCents(minPriceCents)
+                .minMonthlyPrice(minPriceCents / 100.0)
                 .build();
     }
 

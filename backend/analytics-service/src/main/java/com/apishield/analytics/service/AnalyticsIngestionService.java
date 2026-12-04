@@ -90,7 +90,7 @@ public class AnalyticsIngestionService {
         stat.setTotalRequests(newTotal);
 
         int statusCode = message.getStatusCode();
-        if (statusCode >= 200 && statusCode < 300) {
+        if (statusCode >= 200 && statusCode < 400) {
             stat.setSuccessfulRequests(stat.getSuccessfulRequests() + 1);
         } else if (statusCode == 429) {
             stat.setBlockedRateLimit(stat.getBlockedRateLimit() + 1);

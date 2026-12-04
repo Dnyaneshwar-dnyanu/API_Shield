@@ -4,6 +4,7 @@ import com.apishield.common.constant.KafkaTopics;
 import com.apishield.common.event.EventEnvelope;
 import com.apishield.common.event.PaymentCompletedEvent;
 import com.apishield.payment.entity.Payment;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -18,6 +19,7 @@ import java.util.Map;
 public class PaymentEventPublisher {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final ObjectMapper objectMapper;
 
     public void publishPaymentCompleted(Payment payment) {
         try {
@@ -40,7 +42,8 @@ public class PaymentEventPublisher {
                     payload
             );
 
-            kafkaTemplate.send(KafkaTopics.PAYMENT_EVENTS, payment.getSubscriptionId(), envelope);
+            String messageJson = objectMapper.writeValueAsString(envelope);
+            kafkaTemplate.send(KafkaTopics.PAYMENT_EVENTS, payment.getSubscriptionId(), messageJson);
             log.info("Published payment.completed event for payment: {}, subscription: {}",
                     payment.getId(), payment.getSubscriptionId());
         } catch (Exception e) {
@@ -66,7 +69,8 @@ public class PaymentEventPublisher {
                     payload
             );
 
-            kafkaTemplate.send(KafkaTopics.PAYMENT_EVENTS, payment.getSubscriptionId(), envelope);
+            String messageJson = objectMapper.writeValueAsString(envelope);
+            kafkaTemplate.send(KafkaTopics.PAYMENT_EVENTS, payment.getSubscriptionId(), messageJson);
             log.info("Published payment.failed event for payment: {}, subscription: {}",
                     payment.getId(), payment.getSubscriptionId());
         } catch (Exception e) {

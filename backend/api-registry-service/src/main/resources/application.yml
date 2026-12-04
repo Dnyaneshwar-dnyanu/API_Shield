@@ -10,7 +10,7 @@ spring:
       enabled: false
 
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:apishield_registry}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/apishield_registry?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
     username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:apishield}}
     password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:apishield_dev_secret}}
     driver-class-name: com.mysql.cj.jdbc.Driver

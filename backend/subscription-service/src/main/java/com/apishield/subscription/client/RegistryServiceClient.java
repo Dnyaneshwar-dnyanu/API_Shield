@@ -1,5 +1,6 @@
 package com.apishield.subscription.client;
 
+import com.apishield.subscription.dto.client.ApiSummaryResponse;
 import com.apishield.subscription.dto.client.PlanResponse;
 import com.apishield.subscription.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,21 @@ public class RegistryServiceClient {
         } catch (Exception e) {
             log.error("Failed to query api-registry-service for plan {}: {}", planId, e.getMessage());
             throw new ResourceNotFoundException("Target plan could not be resolved from registry service: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Best-effort lookup for API name and slug by API identifier.
+     */
+    public ApiSummaryResponse getApiById(UUID apiId) {
+        try {
+            return registryRestClient.get()
+                    .uri("/api/v1/internal/apis/{apiId}", apiId)
+                    .retrieve()
+                    .body(ApiSummaryResponse.class);
+        } catch (Exception e) {
+            log.debug("Could not resolve API metadata for {}: {}", apiId, e.getMessage());
+            return null;
         }
     }
 }

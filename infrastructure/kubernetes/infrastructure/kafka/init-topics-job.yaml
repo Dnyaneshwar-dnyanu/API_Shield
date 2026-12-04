@@ -1,0 +1,46 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-init-topics
+  namespace: apishield
+  labels:
+    app: kafka-init-topics
+    app.kubernetes.io/part-of: apishield-platform
+spec:
+  backoffLimit: 5
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app: kafka-init-topics
+        app.kubernetes.io/part-of: apishield-platform
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: kafka-init-topics
+          image: apache/kafka:3.7.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - /scripts/init-topics.sh
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVER
+              value: "kafka.apishield.svc.cluster.local:9092"
+            - name: KAFKA_REPLICATION_FACTOR
+              value: "1"
+          volumeMounts:
+            - name: init-script
+              mountPath: /scripts
+              readOnly: true
+          resources:
+            requests:
+              cpu: 25m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      volumes:
+        - name: init-script
+          configMap:
+            name: kafka-init-config
+            defaultMode: 0755

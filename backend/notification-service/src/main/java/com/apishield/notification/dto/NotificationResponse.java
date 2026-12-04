@@ -25,6 +25,7 @@ public class NotificationResponse {
     private NotificationChannel channel;
     private NotificationTemplateKey templateKey;
     private String title;
+    private String message;
     private String contentPayload;
     private NotificationStatus status;
     @JsonProperty("isRead")

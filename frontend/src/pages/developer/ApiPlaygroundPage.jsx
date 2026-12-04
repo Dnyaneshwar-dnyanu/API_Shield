@@ -14,10 +14,13 @@ import {
   Copy,
   ExternalLink,
   Sparkles,
-  ShieldCheck
+  ShieldCheck,
+  Eye,
+  EyeOff
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { notify } from '../../utils/toast';
+import { maskApiKey, getStatusCodeBadgeClass } from '../../utils/formatters';
 
 const STORAGE_KEY = 'apishield_developer_keys';
 
@@ -45,9 +48,11 @@ export const ApiPlaygroundPage = () => {
   const [requestBody, setRequestBody] = useState('{\n  "query": "sample"\n}');
   
   // Execution state
+  const [searchParams] = useSearchParams();
   const [invoking, setInvoking] = useState(false);
   const [responseResult, setResponseResult] = useState(null);
   const [copiedCurl, setCopiedCurl] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
 
   // 1. Initial Load of Keys & APIs
   useEffect(() => {
@@ -70,9 +75,13 @@ export const ApiPlaygroundPage = () => {
         const apiList = apiRes.value.content || [];
         setApis(apiList);
         if (apiList.length > 0) {
-          const firstSlug = apiList[0].slug;
-          setSelectedApiSlug(firstSlug);
-          loadApiEndpoints(firstSlug);
+          const requestedSlug = searchParams.get('api');
+          const matchedApi = requestedSlug
+            ? apiList.find((item) => item.slug === requestedSlug)
+            : null;
+          const initialSlug = matchedApi ? matchedApi.slug : apiList[0].slug;
+          setSelectedApiSlug(initialSlug);
+          loadApiEndpoints(initialSlug);
         }
       }
 
@@ -170,7 +179,24 @@ export const ApiPlaygroundPage = () => {
 
   const cleanSubpath = subpath.startsWith('/') ? subpath : `/${subpath}`;
   const fullGatewayUrl = `http://localhost:8080/gateway/${selectedApiSlug}${cleanSubpath}`;
-  const curlCommand = `curl.exe -X ${method} "${fullGatewayUrl}" -H "X-API-Key: ${selectedApiKey || 'YOUR_API_KEY'}" -H "Accept: application/json"${['POST', 'PUT', 'PATCH'].includes(method) ? ` -H "Content-Type: application/json" -d '${requestBody.replace(/\n/g, ' ')}'` : ''}`;
+  const buildCurlCommand = (apiKeyValue) => {
+    const lines = [
+      `curl -X ${method} "${fullGatewayUrl}"`,
+      `  -H "X-API-Key: ${apiKeyValue}"`,
+      `  -H "Accept: application/json"`,
+    ];
+    if (['POST', 'PUT', 'PATCH'].includes(method)) {
+      lines.push(`  -H "Content-Type: application/json"`);
+      lines.push(`  -d '${requestBody.replace(/\n/g, ' ')}'`);
+    }
+    return lines.join(' \\\n');
+  };
+  const curlCommand = buildCurlCommand(selectedApiKey || 'YOUR_API_KEY');
+  const displayCurlCommand = buildCurlCommand(
+    showApiKey
+      ? (selectedApiKey || 'YOUR_API_KEY')
+      : (selectedApiKey ? maskApiKey(selectedApiKey) : 'YOUR_API_KEY')
+  );
 
   const handleCopyCurl = () => {
     navigator.clipboard.writeText(curlCommand);
@@ -182,9 +208,9 @@ export const ApiPlaygroundPage = () => {
   const isKeySecretCached = selectedKeyId && (storedSecrets[selectedKeyId] || keys.find(k => k.id === selectedKeyId && storedSecrets[k.keyPrefix]));
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-12 space-y-8">
       {/* Header */}
-      <div className="pb-6 border-b border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="pt-2 pb-6 border-b border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-white tracking-tight flex items-center space-x-3">
             <Terminal className="w-8 h-8 text-emerald-400" />
@@ -196,7 +222,7 @@ export const ApiPlaygroundPage = () => {
         </div>
 
         <Link
-          to="/developer/keys"
+          to="/dev/keys"
           className="inline-flex items-center space-x-2 text-xs font-semibold text-indigo-400 hover:text-indigo-300 bg-slate-900 border border-slate-800 px-3.5 py-2 rounded-xl transition self-start md:self-auto"
         >
           <Key className="w-3.5 h-3.5" />
@@ -301,18 +327,36 @@ export const ApiPlaygroundPage = () => {
               </select>
 
               <div>
-                <input
-                  type="text"
-                  required
-                  value={selectedApiKey}
-                  onChange={(e) => setSelectedApiKey(e.target.value)}
-                  placeholder="ash_live_xxxxxx_xxxxxxxxxxxxxx"
-                  className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-emerald-400 placeholder-slate-600 focus:outline-none focus:border-indigo-500"
-                />
-                <p className="text-[10px] text-slate-500 mt-1 flex items-center justify-between">
-                  <span>Header: <code className="text-indigo-300">X-API-Key</code></span>
+                <div className="relative">
+                  <input
+                    type={showApiKey ? 'text' : 'password'}
+                    required
+                    value={selectedApiKey}
+                    onChange={(e) => setSelectedApiKey(e.target.value)}
+                    placeholder="ash_live_xxxxxx_xxxxxxxxxxxxxx"
+                    className="w-full pl-3.5 pr-10 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-emerald-400 placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowApiKey((prev) => !prev)}
+                    aria-label={showApiKey ? 'Hide API key' : 'Reveal API key'}
+                    title={showApiKey ? 'Hide API key' : 'Reveal API key'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-white transition"
+                  >
+                    {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="text-[10px] text-slate-500 mt-1 flex items-center justify-between gap-2">
+                  <span>
+                    Header: <code className="text-indigo-300">X-API-Key</code>
+                    {!showApiKey && selectedApiKey && (
+                      <span className="ml-2 text-slate-400 font-mono">
+                        ({maskApiKey(selectedApiKey)})
+                      </span>
+                    )}
+                  </span>
                   {!isKeySecretCached && selectedKeyId && (
-                    <Link to="/developer/keys" className="text-indigo-400 hover:underline">
+                    <Link to="/dev/keys" className="text-indigo-400 hover:underline">
                       Need secret? Rotate in Keys tab
                     </Link>
                   )}
@@ -399,8 +443,8 @@ export const ApiPlaygroundPage = () => {
                 <span>{copiedCurl ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
-            <pre className="p-2.5 rounded-lg bg-slate-950 border border-slate-850 text-[11px] font-mono text-slate-400 overflow-x-auto whitespace-pre">
-              {curlCommand}
+            <pre className="p-3 rounded-lg bg-slate-950 border border-slate-850 text-[11px] font-mono text-slate-300 whitespace-pre-wrap break-all leading-relaxed">
+              {displayCurlCommand}
             </pre>
           </div>
         </div>
@@ -416,13 +460,7 @@ export const ApiPlaygroundPage = () => {
 
               {responseResult && (
                 <div className="flex items-center space-x-3 text-xs font-mono">
-                  <span className={`px-2.5 py-0.5 rounded font-bold ${
-                    responseResult.status >= 200 && responseResult.status < 300
-                      ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                      : responseResult.status === 429
-                      ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
-                      : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
-                  }`}>
+                  <span className={`px-2.5 py-0.5 rounded font-bold ${getStatusCodeBadgeClass(responseResult.status)}`}>
                     {responseResult.status} {responseResult.statusText}
                   </span>
                   <span className="text-slate-400 flex items-center space-x-1">
@@ -451,12 +489,16 @@ export const ApiPlaygroundPage = () => {
                     Edge Response Headers
                   </span>
                   <div className="p-3 rounded-xl bg-slate-950 border border-slate-850 text-[11px] font-mono text-slate-300 space-y-1 max-h-36 overflow-y-auto">
-                    {Object.entries(responseResult.headers || {}).map(([k, v]) => (
-                      <div key={k} className="flex">
-                        <span className="text-slate-500 w-44 truncate">{k}:</span>
-                        <span className="text-slate-200">{String(v)}</span>
-                      </div>
-                    ))}
+                    {Object.keys(responseResult.headers || {}).length > 0 ? (
+                      Object.entries(responseResult.headers).map(([k, v]) => (
+                        <div key={k} className="flex">
+                          <span className="text-slate-500 w-44 truncate">{k}:</span>
+                          <span className="text-slate-200">{String(v)}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-slate-500 italic">No response headers received</p>
+                    )}
                   </div>
                 </div>
               </div>

@@ -70,6 +70,8 @@ eureka:
     fetch-registry: true
   instance:
     prefer-ip-address: true
+    ip-address: ${HOST_IP:127.0.0.1}
+    instance-id: ${spring.application.name}:${server.port}
 
 apishield:
   security:

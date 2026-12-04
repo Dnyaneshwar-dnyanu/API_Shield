@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-init-config
+  namespace: apishield
+  labels:
+    app.kubernetes.io/component: mysql
+    app.kubernetes.io/part-of: apishield-platform
+data:
+  01-init-databases.sql: |
+    SET NAMES utf8mb4;
+
+    CREATE DATABASE IF NOT EXISTS `apishield_user`
+        DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    CREATE DATABASE IF NOT EXISTS `apishield_registry`
+        DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    CREATE DATABASE IF NOT EXISTS `apishield_subscription`
+        DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    CREATE DATABASE IF NOT EXISTS `apishield_apikey`
+        DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    CREATE DATABASE IF NOT EXISTS `apishield_payment`
+        DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    CREATE DATABASE IF NOT EXISTS `apishield_notification`
+        DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+    CREATE DATABASE IF NOT EXISTS `apishield_analytics`
+        DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+  02-init-users.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    echo "Configuring MySQL application user privileges across 7 APIShield schemas..."
+    mysql -u root -p"${MYSQL_ROOT_PASSWORD}" <<-EOSQL
+      CREATE USER IF NOT EXISTS '${DB_USERNAME}'@'%' IDENTIFIED BY '${DB_PASSWORD}';
+      GRANT ALL PRIVILEGES ON \`apishield_user\`.* TO '${DB_USERNAME}'@'%';
+      GRANT ALL PRIVILEGES ON \`apishield_registry\`.* TO '${DB_USERNAME}'@'%';
+      GRANT ALL PRIVILEGES ON \`apishield_subscription\`.* TO '${DB_USERNAME}'@'%';
+      GRANT ALL PRIVILEGES ON \`apishield_apikey\`.* TO '${DB_USERNAME}'@'%';
+      GRANT ALL PRIVILEGES ON \`apishield_payment\`.* TO '${DB_USERNAME}'@'%';
+      GRANT ALL PRIVILEGES ON \`apishield_notification\`.* TO '${DB_USERNAME}'@'%';
+      GRANT ALL PRIVILEGES ON \`apishield_analytics\`.* TO '${DB_USERNAME}'@'%';
+      FLUSH PRIVILEGES;
+    EOSQL
+    echo "MySQL databases and privileges initialized successfully."

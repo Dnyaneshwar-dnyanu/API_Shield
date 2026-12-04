@@ -55,4 +55,9 @@ public class PlanResponse {
     public boolean isActive() {
         return isActive != null ? isActive : true;
     }
+
+    @JsonProperty("monthlyPrice")
+    public double getMonthlyPrice() {
+        return getPriceCents() / 100.0;
+    }
 }

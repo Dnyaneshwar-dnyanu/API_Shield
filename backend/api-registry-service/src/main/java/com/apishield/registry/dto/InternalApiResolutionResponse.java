@@ -14,6 +14,7 @@ import java.util.UUID;
 public class InternalApiResolutionResponse {
 
     private UUID apiId;
+    private String name;
     private String slug;
     private String targetBackendUrl;
     private ApiStatus status;

@@ -28,6 +28,9 @@ public interface RequestLogRepository extends JpaRepository<RequestLog, Long> {
     @Query("SELECT r.latencyMs FROM RequestLog r WHERE r.apiId = :apiId AND r.timestamp >= :since ORDER BY r.latencyMs ASC")
     List<Integer> findLatenciesForApiSince(@Param("apiId") String apiId, @Param("since") Instant since);
 
+    @Query("SELECT r.latencyMs FROM RequestLog r WHERE r.apiId IN :apiIds AND r.timestamp >= :since ORDER BY r.latencyMs ASC")
+    List<Integer> findLatenciesForApiIdsSince(@Param("apiIds") List<String> apiIds, @Param("since") Instant since);
+
     @Query("SELECT r.latencyMs FROM RequestLog r WHERE r.timestamp >= :since ORDER BY r.latencyMs ASC")
     List<Integer> findAllLatenciesSince(@Param("since") Instant since);
 }

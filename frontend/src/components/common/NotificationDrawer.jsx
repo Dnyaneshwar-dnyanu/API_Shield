@@ -1,9 +1,10 @@
 import React from 'react';
 import { useNotification } from '../../context/NotificationContext';
 import { X, Check, Mail, Bell, ShieldAlert, CreditCard } from 'lucide-react';
+import { formatDateTime, formatNotificationBody } from '../../utils/formatters';
 
 export const NotificationDrawer = () => {
-  const { isDrawerOpen, toggleDrawer, notifications, loading, markAsRead } = useNotification();
+  const { isDrawerOpen, toggleDrawer, notifications, lookupMaps, loading, markAsRead } = useNotification();
 
   if (!isDrawerOpen) return null;
 
@@ -23,8 +24,8 @@ export const NotificationDrawer = () => {
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
-      <div 
-        className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm transition-opacity"
+      <div
+        className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity"
         onClick={toggleDrawer}
       />
 
@@ -39,6 +40,7 @@ export const NotificationDrawer = () => {
             <button
               onClick={toggleDrawer}
               className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+              aria-label="Close notifications"
             >
               <X className="w-5 h-5" />
             </button>
@@ -56,45 +58,57 @@ export const NotificationDrawer = () => {
                 <p className="text-sm">No notifications yet</p>
               </div>
             ) : (
-              notifications.map((item) => (
-                <div
-                  key={item.id}
-                  className={`p-3.5 rounded-xl border transition ${
-                    item.isRead
-                      ? 'bg-slate-900/60 border-slate-800/80 text-slate-400'
-                      : 'bg-slate-850 border-indigo-500/30 text-slate-100 shadow-md'
-                  }`}
-                >
-                  <div className="flex items-start justify-between space-x-2">
-                    <div className="flex items-center space-x-2">
-                      <div className="p-1.5 rounded-lg bg-slate-800">
-                        {getIcon(item.templateKey)}
+              notifications.map((item) => {
+                const bodyText = formatNotificationBody(item, lookupMaps);
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-4 rounded-xl border transition ${
+                      item.isRead
+                        ? 'bg-slate-950/60 border-slate-800/70 text-slate-400 opacity-80'
+                        : 'bg-slate-800/70 border-indigo-500/40 border-l-4 border-l-indigo-500 text-slate-100 shadow-md'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center space-x-2.5 min-w-0">
+                        <div className={`p-1.5 rounded-lg flex-shrink-0 ${item.isRead ? 'bg-slate-900' : 'bg-indigo-500/15'}`}>
+                          {getIcon(item.templateKey)}
+                        </div>
+                        <div className="flex items-center space-x-2 min-w-0">
+                          {!item.isRead && (
+                            <span className="w-2 h-2 rounded-full bg-indigo-400 flex-shrink-0" />
+                          )}
+                          <span className={`font-semibold text-sm truncate ${item.isRead ? 'text-slate-300' : 'text-white'}`}>
+                            {item.title}
+                          </span>
+                        </div>
                       </div>
-                      <span className="font-semibold text-sm text-white">{item.title}</span>
+
+                      {!item.isRead ? (
+                        <button
+                          onClick={() => markAsRead(item.id)}
+                          className="text-xs text-indigo-300 hover:text-white bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-1 rounded-md flex items-center space-x-1 flex-shrink-0 transition"
+                          title="Mark as read"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Mark read</span>
+                        </button>
+                      ) : (
+                        <span className="text-[10px] font-medium text-slate-500 flex-shrink-0">Read</span>
+                      )}
                     </div>
 
-                    {!item.isRead && (
-                      <button
-                        onClick={() => markAsRead(item.id)}
-                        className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center space-x-1"
-                        title="Mark as read"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Read</span>
-                      </button>
-                    )}
-                  </div>
+                    <p className={`text-xs mt-2.5 leading-relaxed ${item.isRead ? 'text-slate-400' : 'text-slate-200'}`}>
+                      {bodyText}
+                    </p>
 
-                  <p className="text-xs text-slate-400 mt-2 line-clamp-2">
-                    {item.contentPayload}
-                  </p>
-
-                  <div className="flex items-center justify-between mt-3 text-[10px] text-slate-500 font-mono">
-                    <span>{item.channel}</span>
-                    <span>{new Date(item.createdAt).toLocaleString()}</span>
+                    <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-800/60 text-[10px] text-slate-500">
+                      <span className="uppercase tracking-wider font-medium">{item.channel}</span>
+                      <span>{formatDateTime(item.createdAt)}</span>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

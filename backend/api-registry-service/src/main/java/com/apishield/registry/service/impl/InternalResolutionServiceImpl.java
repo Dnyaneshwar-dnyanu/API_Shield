@@ -43,6 +43,29 @@ public class InternalResolutionServiceImpl implements InternalResolutionService 
 
         return InternalApiResolutionResponse.builder()
                 .apiId(api.getId())
+                .name(api.getName())
+                .slug(api.getSlug())
+                .targetBackendUrl(api.getTargetBackendUrl())
+                .status(api.getStatus())
+                .endpoints(endpoints)
+                .plans(plans)
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public InternalApiResolutionResponse getApiById(UUID apiId) {
+        Api api = apiRepository.findById(apiId)
+                .orElseThrow(() -> new ResourceNotFoundException("API not found with ID: " + apiId));
+
+        List<EndpointResponse> endpoints = endpointRepository.findByApiIdAndIsActiveTrue(api.getId())
+                .stream().map(this::mapToEndpointResponse).toList();
+        List<PlanResponse> plans = planRepository.findByApiIdAndIsActiveTrue(api.getId())
+                .stream().map(this::mapToPlanResponse).toList();
+
+        return InternalApiResolutionResponse.builder()
+                .apiId(api.getId())
+                .name(api.getName())
                 .slug(api.getSlug())
                 .targetBackendUrl(api.getTargetBackendUrl())
                 .status(api.getStatus())
