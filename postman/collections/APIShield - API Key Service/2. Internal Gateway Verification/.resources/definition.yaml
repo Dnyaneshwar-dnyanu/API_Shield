@@ -1,2 +1,0 @@
-$kind: folder
-description: Internal endpoint used by API Gateway when a key is not found in Redis cache (fallback resolution).

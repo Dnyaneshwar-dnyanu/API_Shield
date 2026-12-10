@@ -1,8 +1,0 @@
-$kind: http-request
-url: "{{baseUrl}}/api/v1/admin/users/{{targetUserId}}"
-method: GET
-auth:
-  type: bearer
-  credentials:
-    token: "{{adminAccessToken}}"
-order: 2000
