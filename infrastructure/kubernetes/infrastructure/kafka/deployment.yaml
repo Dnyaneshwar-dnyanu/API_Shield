@@ -1,3 +1,4 @@
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,71 +7,85 @@ metadata:
   labels:
     app: kafka
     app.kubernetes.io/part-of: apishield-platform
+
 spec:
   replicas: 1
+
   strategy:
     type: Recreate
+
   selector:
     matchLabels:
       app: kafka
+
   template:
     metadata:
       labels:
         app: kafka
         app.kubernetes.io/part-of: apishield-platform
+
     spec:
+      terminationGracePeriodSeconds: 60
+
       securityContext:
         fsGroup: 1000
+
       containers:
         - name: kafka
           image: apache/kafka:3.7.0
           imagePullPolicy: IfNotPresent
+
           ports:
-            - containerPort: 9092
-              name: plaintext
-            - containerPort: 9093
-              name: controller
+            - name: plaintext
+              containerPort: 9092
+              protocol: TCP
+
+            - name: controller
+              containerPort: 9093
+              protocol: TCP
+
           envFrom:
             - configMapRef:
                 name: kafka-config
+
           volumeMounts:
             - name: kafka-data
               mountPath: /var/lib/kafka/data
+
           startupProbe:
-            exec:
-              command:
-                - /bin/sh
-                - -c
-                - /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092
-            initialDelaySeconds: 15
-            periodSeconds: 5
+            tcpSocket:
+              port: 9092
+            periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 30
+
           readinessProbe:
             exec:
               command:
                 - /bin/sh
                 - -c
                 - /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 3
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 5
+
           livenessProbe:
-            exec:
-              command:
-                - /bin/sh
-                - -c
-                - /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092
+            tcpSocket:
+              port: 9092
+            initialDelaySeconds: 60
             periodSeconds: 20
             timeoutSeconds: 5
-            failureThreshold: 3
+            failureThreshold: 5
+
           resources:
             requests:
-              cpu: 100m
-              memory: 256Mi
+              cpu: 200m
+              memory: 384Mi
             limits:
-              cpu: 500m
-              memory: 512Mi
+              cpu: 700m
+              memory: 768Mi
+
       volumes:
         - name: kafka-data
           persistentVolumeClaim:

@@ -1,4 +1,4 @@
-apiVersion: v1
+kubectl get pods -n apishieldapiVersion: v1
 kind: Namespace
 metadata:
   name: apishield

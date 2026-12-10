@@ -8,9 +8,9 @@ COPY subscription-service ./subscription-service
 
 # Strip multi-module aggregator block so Maven treats this as standalone parent
 RUN sed -i '/<modules>/,/<\/modules>/d' pom.xml && \
-    mvn install -N -DskipTests && \
-    mvn install -f common/pom.xml -DskipTests && \
-    mvn package -f subscription-service/pom.xml -DskipTests
+    mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=5 install -N -DskipTests && \
+    mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=5 install -f common/pom.xml -DskipTests && \
+    mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=5 package -f subscription-service/pom.xml -DskipTests
 
 # Stage 2: Minimal Distroless / JRE Runtime
 FROM eclipse-temurin:21-jre-alpine
