@@ -1,6 +1,11 @@
 import client from './client';
 
 export const adminApi = {
+  getServiceHealth: async (signal) => {
+    const response = await client.get('/admin/services/health', { signal });
+    return response.data;
+  },
+
   getUsers: async (params = {}) => {
     const response = await client.get('/admin/users', { params });
     return response.data;

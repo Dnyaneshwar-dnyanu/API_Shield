@@ -39,6 +39,12 @@ spring:
           predicates:
             - Path=/api/v1/users/**
 
+        - id: user-service-admin-health
+          uri: lb://user-service
+          predicates:
+            - Path=/api/v1/admin/services/health
+            - Method=GET
+
         # API Registry Service Control Plane Routes
         - id: api-registry-service-apis
           uri: lb://api-registry-service

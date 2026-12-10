@@ -4,29 +4,56 @@ import {
   Settings, 
   Server, 
   Users, 
-  ShieldAlert, 
-  CheckCircle, 
-  Slash,
   RefreshCw
 } from 'lucide-react';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { notify } from '../../utils/toast';
 
 const MICROSERVICES = [
-  { name: 'Edge API Gateway', port: 8080, type: 'Data Plane', status: 'UP' },
-  { name: 'Discovery Server (Eureka)', port: 8761, type: 'Registry', status: 'UP' },
-  { name: 'User & Auth Service', port: 8081, type: 'Control Plane', status: 'UP' },
-  { name: 'API Registry Service', port: 8082, type: 'Control Plane', status: 'UP' },
-  { name: 'Subscription Service', port: 8083, type: 'Control Plane', status: 'UP' },
-  { name: 'API Key Service', port: 8084, type: 'Control Plane', status: 'UP' },
-  { name: 'Payment Service', port: 8085, type: 'Control Plane', status: 'UP' },
-  { name: 'Notification Service', port: 8086, type: 'Control Plane', status: 'UP' },
-  { name: 'Analytics Service', port: 8087, type: 'Control Plane', status: 'UP' },
+  { id: 'api-gateway', name: 'Edge API Gateway', port: 8080, type: 'Data Plane' },
+  { id: 'discovery-server', name: 'Discovery Server (Eureka)', port: 8761, type: 'Registry' },
+  { id: 'user-service', name: 'User & Auth Service', port: 8081, type: 'Control Plane' },
+  { id: 'api-registry-service', name: 'API Registry Service', port: 8082, type: 'Control Plane' },
+  { id: 'subscription-service', name: 'Subscription Service', port: 8083, type: 'Control Plane' },
+  { id: 'api-key-service', name: 'API Key Service', port: 8084, type: 'Control Plane' },
+  { id: 'payment-service', name: 'Payment Service', port: 8085, type: 'Control Plane' },
+  { id: 'notification-service', name: 'Notification Service', port: 8086, type: 'Control Plane' },
+  { id: 'analytics-service', name: 'Analytics Service', port: 8087, type: 'Control Plane' },
 ];
 
 export const AdminDashboard = () => {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [healthByService, setHealthByService] = useState({});
+  const [healthUnavailable, setHealthUnavailable] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let nextCheck;
+
+    const refreshHealth = async () => {
+      try {
+        const statuses = await adminApi.getServiceHealth(controller.signal);
+        if (controller.signal.aborted) return;
+        setHealthByService(statuses);
+        setHealthUnavailable(false);
+      } catch {
+        if (controller.signal.aborted) return;
+        setHealthByService({});
+        setHealthUnavailable(true);
+      } finally {
+        if (!controller.signal.aborted) {
+          nextCheck = window.setTimeout(refreshHealth, 30_000);
+        }
+      }
+    };
+
+    refreshHealth();
+    return () => {
+      controller.abort();
+      window.clearTimeout(nextCheck);
+    };
+  }, []);
 
   const fetchUsers = () => {
     setLoading(true);
@@ -83,10 +110,14 @@ export const AdminDashboard = () => {
           <span>Microservices Infrastructure Topology</span>
         </h2>
 
+        {healthUnavailable && (
+          <p role="status" className="text-sm text-amber-400">Service status is temporarily unavailable.</p>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {MICROSERVICES.map((ms) => (
             <div
-              key={ms.port}
+              key={ms.id}
               className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between"
             >
               <div>
@@ -97,10 +128,7 @@ export const AdminDashboard = () => {
                   <span className="text-indigo-400">{ms.type}</span>
                 </div>
               </div>
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 animate-pulse" />
-                {ms.status}
-              </span>
+              <StatusBadge status={healthByService[ms.id] || 'UNKNOWN'} />
             </div>
           ))}
         </div>

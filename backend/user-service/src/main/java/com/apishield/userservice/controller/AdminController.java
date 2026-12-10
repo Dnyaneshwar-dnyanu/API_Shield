@@ -11,16 +11,19 @@ import com.apishield.userservice.enums.AccountStatus;
 import com.apishield.userservice.enums.Role;
 import com.apishield.userservice.service.AdminUserService;
 import com.apishield.userservice.service.AuditLogService;
+import com.apishield.userservice.service.ServiceHealthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -31,6 +34,15 @@ public class AdminController {
 
     private final AdminUserService adminUserService;
     private final AuditLogService auditLogService;
+
+    private final ServiceHealthService serviceHealthService;
+
+    @GetMapping("/services/health")
+    public ResponseEntity<Map<String, String>> getServiceHealth() {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(serviceHealthService.getStatuses().join());
+    }
 
     @GetMapping("/users")
     public ResponseEntity<PageResponse<UserResponse>> listUsers(

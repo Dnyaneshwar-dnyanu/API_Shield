@@ -5,6 +5,7 @@ export const StatusBadge = ({ status, className = '' }) => {
 
   const getStyle = () => {
     switch (normalized) {
+      case 'UP':
       case 'ACTIVE':
       case 'PUBLISHED':
       case 'SENT':
@@ -17,6 +18,9 @@ export const StatusBadge = ({ status, className = '' }) => {
       case 'SUSPENDED':
       case 'REVOKED':
       case 'FAILED':
+      case 'DOWN':
+      case 'OUT_OF_SERVICE':
+      case 'UNREACHABLE':
         return 'bg-rose-500/10 text-rose-400 border-rose-500/30';
       case 'FREE':
         return 'bg-sky-500/10 text-sky-400 border-sky-500/30';
